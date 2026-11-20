@@ -54,7 +54,7 @@ export default function PdvScreen() {
   const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-  const { topInset } = useAppSafeArea();
+  const { topInset, tabBottomInset } = useAppSafeArea();
 
   // Estados principais
   const [produtos, setProdutos] = useState<ProdutoComCategoria[]>([]);
@@ -315,7 +315,7 @@ export default function PdvScreen() {
           numColumns={2}
           contentContainerStyle={[
             styles.catalogGrid,
-            { paddingBottom: carrinho.length > 0 ? 90 : 24 },
+            { paddingBottom: carrinho.length > 0 ? tabBottomInset + 96 : tabBottomInset + 20 },
           ]}
           columnWrapperStyle={styles.columnWrapper}
           showsVerticalScrollIndicator={false}
@@ -372,7 +372,7 @@ export default function PdvScreen() {
         <View
           style={[
             styles.floatingCartBar,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            { backgroundColor: colors.card, borderColor: colors.border, bottom: tabBottomInset + 12 },
             Shadows.modal,
           ]}
         >

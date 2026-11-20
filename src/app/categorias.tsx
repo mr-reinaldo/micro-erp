@@ -196,14 +196,16 @@ export default function CategoriasScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
-          activeOpacity={0.75}
-          onPress={abrirModalNovo}
-        >
-          <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
-          <Text style={styles.newBtnText}>Nova</Text>
-        </TouchableOpacity>
+        {categorias.length > 0 ? (
+          <TouchableOpacity
+            style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
+            activeOpacity={0.75}
+            onPress={abrirModalNovo}
+          >
+            <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.newBtnText}>Nova</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Filtro por Tipo */}

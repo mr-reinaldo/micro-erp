@@ -204,14 +204,16 @@ export default function FornecedoresScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
-          activeOpacity={0.75}
-          onPress={abrirModalNovo}
-        >
-          <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
-          <Text style={styles.newBtnText}>Novo</Text>
-        </TouchableOpacity>
+        {lista.length > 0 ? (
+          <TouchableOpacity
+            style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
+            activeOpacity={0.75}
+            onPress={abrirModalNovo}
+          >
+            <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.newBtnText}>Novo</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
 
       {/* Busca */}

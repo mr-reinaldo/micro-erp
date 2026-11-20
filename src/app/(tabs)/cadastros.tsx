@@ -76,172 +76,181 @@ export default function GestaoHubScreen() {
   };
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={[styles.scrollContent, { paddingTop: topInset + 8 }]}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Título da tela sem redundância de logo */}
-      <View style={styles.header}>
+    <View style={[styles.rootContainer, { backgroundColor: colors.background, paddingTop: topInset }]}>
+      {/* Header Fixo: Protege a barra de notificações contra sobreposição durante o scroll */}
+      <View style={[styles.fixedHeader, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
         <Text style={[styles.screenTitle, { color: colors.text }]}>Mais Opções</Text>
         <Text style={[styles.screenSubtitle, { color: colors.textSecondary }]}>
           Cadastros e preferências do estabelecimento
         </Text>
       </View>
 
-      {/* Seção 1: Cadastros do Negócio */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Cadastros</Text>
-      <View
-        style={[
-          styles.groupCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-          Shadows.card,
-        ]}
+      <ScrollView
+        style={styles.scrollArea}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          style={styles.navRow}
-          activeOpacity={0.7}
-          onPress={() => router.push('/clientes')}
+        {/* Seção 1: Cadastros do Negócio */}
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Cadastros</Text>
+        <View
+          style={[
+            styles.groupCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.card,
+          ]}
         >
-          <View style={[styles.navIconBox, { backgroundColor: '#E0F2FE' }]}>
-            <Users size={20} color="#0284C7" strokeWidth={2} />
-          </View>
-          <View style={styles.navInfo}>
-            <Text style={[styles.navTitle, { color: colors.text }]}>Clientes</Text>
-            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
-              {totalClientes} {totalClientes === 1 ? 'cliente' : 'clientes'} · CRM e fiado
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.7}
+            onPress={() => router.push('/clientes')}
+          >
+            <View style={[styles.navIconBox, { backgroundColor: '#E0F2FE' }]}>
+              <Users size={20} color="#0284C7" strokeWidth={2} />
+            </View>
+            <View style={styles.navInfo}>
+              <Text style={[styles.navTitle, { color: colors.text }]}>Clientes</Text>
+              <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+                {totalClientes} {totalClientes === 1 ? 'cliente' : 'clientes'} · CRM e fiado
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
 
-        <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+          <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
 
-        <TouchableOpacity
-          style={styles.navRow}
-          activeOpacity={0.7}
-          onPress={() => router.push('/categorias')}
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.7}
+            onPress={() => router.push('/categorias')}
+          >
+            <View style={[styles.navIconBox, { backgroundColor: '#DCFCE7' }]}>
+              <Tag size={20} color="#16A34A" strokeWidth={2} />
+            </View>
+            <View style={styles.navInfo}>
+              <Text style={[styles.navTitle, { color: colors.text }]}>Categorias</Text>
+              <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+                {totalCategorias} {totalCategorias === 1 ? 'categoria' : 'categorias'} cadastradas
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
+
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.7}
+            onPress={() => router.push('/fornecedores')}
+          >
+            <View style={[styles.navIconBox, { backgroundColor: '#FEF3C7' }]}>
+              <Truck size={20} color="#D97706" strokeWidth={2} />
+            </View>
+            <View style={styles.navInfo}>
+              <Text style={[styles.navTitle, { color: colors.text }]}>Fornecedores</Text>
+              <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+                {totalFornecedores} {totalFornecedores === 1 ? 'fornecedor' : 'fornecedores'} para compras
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Seção 2: Pagamentos & Taxas */}
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Vendas & Financeiro</Text>
+        <View
+          style={[
+            styles.groupCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.card,
+          ]}
         >
-          <View style={[styles.navIconBox, { backgroundColor: '#DCFCE7' }]}>
-            <Tag size={20} color="#16A34A" strokeWidth={2} />
-          </View>
-          <View style={styles.navInfo}>
-            <Text style={[styles.navTitle, { color: colors.text }]}>Categorias</Text>
-            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
-              {totalCategorias} {totalCategorias === 1 ? 'categoria' : 'categorias'} cadastradas
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navRow}
+            activeOpacity={0.7}
+            onPress={() => router.push('/pagamentos')}
+          >
+            <View style={[styles.navIconBox, { backgroundColor: '#F3E8FF' }]}>
+              <CreditCard size={20} color="#9333EA" strokeWidth={2} />
+            </View>
+            <View style={styles.navInfo}>
+              <Text style={[styles.navTitle, { color: colors.text }]}>Formas de Pagamento</Text>
+              <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+                {totalPagamentos} formas configuradas · Taxas de maquininha
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
 
-        <View style={[styles.rowDivider, { backgroundColor: colors.border }]} />
-
-        <TouchableOpacity
-          style={styles.navRow}
-          activeOpacity={0.7}
-          onPress={() => router.push('/fornecedores')}
+        {/* Seção 3: Armazenamento e Privacidade */}
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Privacidade & Dados</Text>
+        <View
+          style={[
+            styles.groupCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.card,
+          ]}
         >
-          <View style={[styles.navIconBox, { backgroundColor: '#FEF3C7' }]}>
-            <Truck size={20} color="#D97706" strokeWidth={2} />
-          </View>
-          <View style={styles.navInfo}>
-            <Text style={[styles.navTitle, { color: colors.text }]}>Fornecedores</Text>
-            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
-              {totalFornecedores} {totalFornecedores === 1 ? 'fornecedor' : 'fornecedores'} para compras
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity style={styles.navRow} activeOpacity={0.7} onPress={mostrarInfoSeguranca}>
+            <View style={[styles.navIconBox, { backgroundColor: '#E0F2FE' }]}>
+              <ShieldCheck size={20} color={colors.primary} strokeWidth={2} />
+            </View>
+            <View style={styles.navInfo}>
+              <Text style={[styles.navTitle, { color: colors.text }]}>Segurança dos Dados</Text>
+              <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+                Armazenado com proteção local no dispositivo
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
 
-      {/* Seção 2: Pagamentos & Taxas */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Vendas & Financeiro</Text>
-      <View
-        style={[
-          styles.groupCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-          Shadows.card,
-        ]}
-      >
-        <TouchableOpacity
-          style={styles.navRow}
-          activeOpacity={0.7}
-          onPress={() => router.push('/pagamentos')}
-        >
-          <View style={[styles.navIconBox, { backgroundColor: '#F3E8FF' }]}>
-            <CreditCard size={20} color="#9333EA" strokeWidth={2} />
-          </View>
-          <View style={styles.navInfo}>
-            <Text style={[styles.navTitle, { color: colors.text }]}>Formas de Pagamento</Text>
-            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
-              {totalPagamentos} formas configuradas · Taxas de maquininha
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Seção 3: Armazenamento e Privacidade */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Privacidade & Dados</Text>
-      <View
-        style={[
-          styles.groupCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-          Shadows.card,
-        ]}
-      >
-        <TouchableOpacity style={styles.navRow} activeOpacity={0.7} onPress={mostrarInfoSeguranca}>
-          <View style={[styles.navIconBox, { backgroundColor: '#E0F2FE' }]}>
-            <ShieldCheck size={20} color={colors.primary} strokeWidth={2} />
-          </View>
-          <View style={styles.navInfo}>
-            <Text style={[styles.navTitle, { color: colors.text }]}>Segurança dos Dados</Text>
-            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
-              Armazenado com proteção local no dispositivo
-            </Text>
-          </View>
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Rodapé sutil */}
-      <View style={styles.footer}>
-        <Database size={16} color={colors.textSecondary} />
-        <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-          Seus dados estão protegidos e salvos exclusivamente neste aparelho.
-        </Text>
-      </View>
-    </ScrollView>
+        {/* Rodapé sutil */}
+        <View style={styles.footer}>
+          <Database size={16} color={colors.textSecondary} />
+          <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+            Seus dados estão protegidos e salvos exclusivamente neste aparelho.
+          </Text>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  rootContainer: {
     flex: 1,
   },
-  scrollContent: {
+  fixedHeader: {
     paddingHorizontal: 16,
-    paddingBottom: 40,
-  },
-  header: {
-    marginBottom: 20,
+    paddingTop: 4,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   screenTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
   screenSubtitle: {
     fontSize: 13,
-    marginTop: 3,
+    marginTop: 2,
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 36,
   },
   sectionTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 8,
-    marginTop: 12,
+    marginTop: 6,
   },
   groupCard: {
     borderRadius: 16,

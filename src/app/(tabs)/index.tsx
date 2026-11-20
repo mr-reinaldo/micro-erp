@@ -12,16 +12,19 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import {
   AlertTriangle,
   Receipt,
-  ShoppingCart,
-  Boxes,
-  ArrowRight,
   ShieldCheck,
+  ArrowUpRight,
+  ArrowDownLeft,
+  ChevronRight,
+  Clock,
 } from 'lucide-react-native';
 import { useDatabase } from '@/database';
 import { CaixaRepository } from '@/repositories/caixa.repository';
 import { ProdutoRepository } from '@/repositories/produto.repository';
 import { VendaRepository } from '@/repositories/venda.repository';
+import type { LancamentoCaixa } from '@/database/types';
 import { formatCentavosToBRL } from '@/utils/currency';
+import { formatDateBR } from '@/utils/date';
 import { Logo } from '@/components/brand/Logo';
 import { Colors, Shadows } from '@/constants/theme';
 import { useAppSafeArea } from '@/hooks/use-app-safe-area';
@@ -41,6 +44,7 @@ export default function DashboardScreen() {
   const [totalSaidas, setTotalSaidas] = useState(0);
   const [qtdEstoqueCritico, setQtdEstoqueCritico] = useState(0);
   const [qtdVendasHoje, setQtdVendasHoje] = useState(0);
+  const [ultimosLancamentos, setUltimosLancamentos] = useState<LancamentoCaixa[]>([]);
 
   const carregarDados = useCallback(async () => {
     try {
@@ -48,10 +52,11 @@ export default function DashboardScreen() {
       const produtoRepo = new ProdutoRepository(db);
       const vendaRepo = new VendaRepository(db);
 
-      const [resumoCaixa, criticos, vendas] = await Promise.all([
+      const [resumoCaixa, criticos, vendas, extratoRecente] = await Promise.all([
         caixaRepo.obterResumoPeriodo(),
         produtoRepo.listarEstoqueCritico(),
         vendaRepo.listar({ limit: 50 }),
+        caixaRepo.listar({ limit: 4 }),
       ]);
 
       setSaldoCaixa(resumoCaixa.saldoLiquidoCentavos);
@@ -59,6 +64,7 @@ export default function DashboardScreen() {
       setTotalSaidas(resumoCaixa.totalSaidasCentavos);
       setQtdEstoqueCritico(criticos.length);
       setQtdVendasHoje(vendas.length);
+      setUltimosLancamentos(extratoRecente);
     } catch (err) {
       console.error('[Dashboard] Erro ao carregar dados:', err);
     } finally {
@@ -80,23 +86,16 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset }]}>
+      <View style={[styles.rootContainer, { backgroundColor: colors.background, paddingTop: topInset }]}>
         <LoadingState message="Carregando indicadores do balcão..." />
       </View>
     );
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={[styles.content, { paddingTop: topInset + 8 }]}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
-      }
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Header com Logo oficial e badge de segurança offline */}
-      <View style={styles.sectionHeader}>
+    <View style={[styles.rootContainer, { backgroundColor: colors.background, paddingTop: topInset }]}>
+      {/* Header Fixo da Marca: Protege a barra de notificação para o scroll nunca cobri-la */}
+      <View style={[styles.fixedHeader, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
         <View style={styles.headerTopRow}>
           <Logo variant="horizontal" mode={scheme === 'dark' ? 'dark' : 'light'} height={28} />
           <View style={[styles.badgeOffline, { backgroundColor: scheme === 'dark' ? '#0F383D' : '#E6F4F1' }]}>
@@ -109,138 +108,191 @@ export default function DashboardScreen() {
         </Text>
       </View>
 
-      {/* Hero Card: Saldo do Período em Destaque (Design inspirado em docs/ideias) */}
-      <View
-        style={[
-          styles.heroCard,
-          { backgroundColor: scheme === 'dark' ? '#0A2A30' : colors.primary },
-          Shadows.card,
-        ]}
+      {/* Conteúdo rolável contido abaixo da notification bar */}
+      <ScrollView
+        style={styles.scrollArea}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.heroLabel}>Saldo Líquido em Caixa</Text>
-        <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>
-          {formatCentavosToBRL(saldoCaixa)}
-        </Text>
-
-        <View style={styles.heroFooter}>
-          <View style={styles.heroFooterItem}>
-            <Text style={styles.heroSubLabel}>Entradas</Text>
-            <Text style={styles.heroSubValue} numberOfLines={1}>
-              {formatCentavosToBRL(totalEntradas)}
-            </Text>
-          </View>
-          <View style={styles.heroDivider} />
-          <View style={styles.heroFooterItem}>
-            <Text style={styles.heroSubLabel}>Saídas</Text>
-            <Text style={styles.heroSubValue} numberOfLines={1}>
-              {formatCentavosToBRL(totalSaidas)}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Grid de Cards de Indicadores Rápidos */}
-      <View style={styles.grid}>
-        {/* Card Operações/Vendas */}
-        <View
+        {/* Hero Card: Saldo do Período em Destaque (Design inspirado em docs/ideias) */}
+        <TouchableOpacity
           style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            styles.heroCard,
+            { backgroundColor: scheme === 'dark' ? '#0A2A30' : colors.primary },
             Shadows.card,
           ]}
+          activeOpacity={0.85}
+          onPress={() => router.push('/caixa')}
         >
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconCircle, { backgroundColor: '#E0F2FE' }]}>
-              <Receipt size={18} color="#0284C7" strokeWidth={2.2} />
-            </View>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Vendas</Text>
-          </View>
-          <Text style={[styles.cardValue, { color: colors.text }]}>{qtdVendasHoje}</Text>
-          <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
-            Realizadas no PDV
+          <Text style={styles.heroLabel}>Saldo Líquido em Caixa</Text>
+          <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>
+            {formatCentavosToBRL(saldoCaixa)}
           </Text>
-        </View>
 
-        {/* Card Estoque Crítico */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-            Shadows.card,
-          ]}
-        >
-          <View style={styles.cardHeader}>
-            <View
+          <View style={styles.heroFooter}>
+            <View style={styles.heroFooterItem}>
+              <Text style={styles.heroSubLabel}>Entradas</Text>
+              <Text style={styles.heroSubValue} numberOfLines={1}>
+                {formatCentavosToBRL(totalEntradas)}
+              </Text>
+            </View>
+            <View style={styles.heroDivider} />
+            <View style={styles.heroFooterItem}>
+              <Text style={styles.heroSubLabel}>Saídas</Text>
+              <Text style={styles.heroSubValue} numberOfLines={1}>
+                {formatCentavosToBRL(totalSaidas)}
+              </Text>
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        {/* Grid de Cards de Indicadores Rápidos (Contextuais e Clicáveis) */}
+        <View style={styles.grid}>
+          {/* Card Operações/Vendas */}
+          <TouchableOpacity
+            style={[
+              styles.card,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              Shadows.card,
+            ]}
+            activeOpacity={0.75}
+            onPress={() => router.push('/pdv')}
+          >
+            <View style={styles.cardHeader}>
+              <View style={[styles.iconCircle, { backgroundColor: '#E0F2FE' }]}>
+                <Receipt size={18} color="#0284C7" strokeWidth={2.2} />
+              </View>
+              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Vendas</Text>
+            </View>
+            <Text style={[styles.cardValue, { color: colors.text }]}>{qtdVendasHoje}</Text>
+            <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
+              Realizadas no PDV
+            </Text>
+          </TouchableOpacity>
+
+          {/* Card Estoque Crítico */}
+          <TouchableOpacity
+            style={[
+              styles.card,
+              { backgroundColor: colors.card, borderColor: colors.border },
+              Shadows.card,
+            ]}
+            activeOpacity={0.75}
+            onPress={() => router.push('/estoque')}
+          >
+            <View style={styles.cardHeader}>
+              <View
+                style={[
+                  styles.iconCircle,
+                  { backgroundColor: qtdEstoqueCritico > 0 ? '#FEF3C7' : '#F1F5F9' },
+                ]}
+              >
+                <AlertTriangle
+                  size={18}
+                  color={qtdEstoqueCritico > 0 ? '#D97706' : colors.textSecondary}
+                  strokeWidth={2.2}
+                />
+              </View>
+              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Estoque Baixo</Text>
+            </View>
+            <Text
               style={[
-                styles.iconCircle,
-                { backgroundColor: qtdEstoqueCritico > 0 ? '#FEF3C7' : '#F1F5F9' },
+                styles.cardValue,
+                { color: qtdEstoqueCritico > 0 ? colors.warning : colors.text },
               ]}
             >
-              <AlertTriangle
-                size={18}
-                color={qtdEstoqueCritico > 0 ? '#D97706' : colors.textSecondary}
-                strokeWidth={2.2}
-              />
-            </View>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Estoque Baixo</Text>
-          </View>
-          <Text
-            style={[
-              styles.cardValue,
-              { color: qtdEstoqueCritico > 0 ? colors.warning : colors.text },
-            ]}
-          >
-            {qtdEstoqueCritico}
-          </Text>
-          <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
-            {qtdEstoqueCritico > 0 ? 'Abaixo do mínimo' : 'Estoque regular'}
-          </Text>
+              {qtdEstoqueCritico}
+            </Text>
+            <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
+              {qtdEstoqueCritico > 0 ? 'Abaixo do mínimo' : 'Estoque regular'}
+            </Text>
+          </TouchableOpacity>
         </View>
-      </View>
 
-      {/* Ações Rápidas sem duplicidade */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Ações do Balcão</Text>
-      <View style={styles.actionsContainer}>
-        <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: colors.primary }, Shadows.button]}
-          activeOpacity={0.75}
-          onPress={() => router.push('/pdv')}
-        >
-          <ShoppingCart size={20} color="#FFFFFF" strokeWidth={2.2} />
-          <Text style={styles.actionBtnText}>Abrir PDV / Nova Venda</Text>
-          <ArrowRight size={18} color="#FFFFFF" style={styles.actionArrow} />
-        </TouchableOpacity>
+        {/* Últimas Movimentações (Inspirado em docs/ideias/image1.png) */}
+        <View style={styles.recentSectionHeader}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Movimentações Recentes</Text>
+          <TouchableOpacity
+            style={styles.seeAllBtn}
+            activeOpacity={0.7}
+            onPress={() => router.push('/caixa')}
+          >
+            <Text style={[styles.seeAllText, { color: colors.primary }]}>Ver Livro-Caixa</Text>
+            <ChevronRight size={14} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
 
-        <TouchableOpacity
-          style={[
-            styles.actionBtnSecondary,
-            { backgroundColor: colors.card, borderColor: colors.border },
-            Shadows.button,
-          ]}
-          activeOpacity={0.75}
-          onPress={() => router.push('/estoque')}
-        >
-          <Boxes size={20} color={colors.primary} strokeWidth={2.2} />
-          <Text style={[styles.actionBtnSecondaryText, { color: colors.text }]}>
-            Catálogo & Estoque
-          </Text>
-          <ArrowRight size={18} color={colors.textSecondary} style={styles.actionArrow} />
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+        {ultimosLancamentos.length === 0 ? (
+          <View style={[styles.emptyRecentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Clock size={24} color={colors.textSecondary} />
+            <Text style={[styles.emptyRecentText, { color: colors.textSecondary }]}>
+              Nenhuma movimentação registrada hoje no caixa.
+            </Text>
+          </View>
+        ) : (
+          <View style={[styles.recentGroup, { backgroundColor: colors.card, borderColor: colors.border }, Shadows.card]}>
+            {ultimosLancamentos.map((item, index) => {
+              const isEntrada = item.tipo === 'ENTRADA';
+              const isLast = index === ultimosLancamentos.length - 1;
+
+              return (
+                <View key={item.id}>
+                  <View style={styles.recentRow}>
+                    <View
+                      style={[
+                        styles.recentIconBox,
+                        { backgroundColor: isEntrada ? '#DCFCE7' : '#FEE2E2' },
+                      ]}
+                    >
+                      {isEntrada ? (
+                        <ArrowDownLeft size={16} color="#16A34A" strokeWidth={2.2} />
+                      ) : (
+                        <ArrowUpRight size={16} color="#DC2626" strokeWidth={2.2} />
+                      )}
+                    </View>
+
+                    <View style={styles.recentInfo}>
+                      <Text style={[styles.recentDesc, { color: colors.text }]} numberOfLines={1}>
+                        {item.descricao}
+                      </Text>
+                      <Text style={[styles.recentDate, { color: colors.textSecondary }]}>
+                        {formatDateBR(item.dataLancamento)}
+                      </Text>
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.recentAmount,
+                        { color: isEntrada ? colors.success : colors.danger },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {isEntrada ? '+' : '-'} {formatCentavosToBRL(item.valorLiquidoCentavos)}
+                    </Text>
+                  </View>
+                  {!isLast ? <View style={[styles.recentDivider, { backgroundColor: colors.border }]} /> : null}
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  rootContainer: {
     flex: 1,
   },
-  content: {
+  fixedHeader: {
     paddingHorizontal: 16,
-    paddingBottom: 36,
-  },
-  sectionHeader: {
-    marginBottom: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerTopRow: {
     flexDirection: 'row',
@@ -263,6 +315,14 @@ const styles = StyleSheet.create({
   welcomeText: {
     fontSize: 13,
     fontWeight: '500',
+  },
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 36,
   },
   heroCard: {
     borderRadius: 20,
@@ -346,42 +406,75 @@ const styles = StyleSheet.create({
   cardSubtext: {
     fontSize: 11,
   },
+  recentSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    marginBottom: 12,
     letterSpacing: -0.3,
   },
-  actionsContainer: {
-    gap: 10,
-  },
-  actionBtn: {
+  seeAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 14,
+    gap: 2,
   },
-  actionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    marginLeft: 12,
-  },
-  actionBtnSecondary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  actionBtnSecondaryText: {
-    fontSize: 15,
+  seeAllText: {
+    fontSize: 13,
     fontWeight: '600',
-    marginLeft: 12,
   },
-  actionArrow: {
-    marginLeft: 'auto',
+  emptyRecentCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 8,
+  },
+  emptyRecentText: {
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  recentGroup: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  recentIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recentInfo: {
+    flex: 1,
+    marginLeft: 12,
+    paddingRight: 8,
+  },
+  recentDesc: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  recentDate: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  recentAmount: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  recentDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 60,
   },
 });
