@@ -6,33 +6,40 @@
 import '@/global.css';
 
 import { Platform } from 'react-native';
+import { palette, brand } from './brand';
 
 export const Colors = {
   light: {
-    primary: '#208AEF',
-    text: '#0F172A',
-    background: '#F8FAFC',
-    backgroundElement: '#F1F5F9',
-    backgroundSelected: '#E2E8F0',
-    textSecondary: '#64748B',
-    success: '#10B981',
-    warning: '#F59E0B',
-    danger: '#EF4444',
-    border: '#E2E8F0',
+    primary: palette.primary, // #0F6B73 (Verde-petróleo da marca)
+    primaryDeep: palette.primaryDeep,
+    accent: palette.accent, // #FF7043 (Brasa)
+    text: palette.ink, // #0B1B1E
+    background: '#F6F9FA',
+    backgroundElement: '#EDF3F4',
+    backgroundSelected: '#DFEBEC',
+    textSecondary: brand.light.textMuted, // #4B5E62
+    success: '#0F766E',
+    warning: '#D97706',
+    danger: '#E11D48',
+    border: brand.light.border, // #D6E2E4
     card: '#FFFFFF',
+    surface: brand.light.surface,
   },
   dark: {
-    primary: '#38BDF8',
-    text: '#F8FAFC',
-    background: '#0B0F19',
-    backgroundElement: '#1E293B',
-    backgroundSelected: '#334155',
-    textSecondary: '#94A3B8',
-    success: '#34D399',
+    primary: '#2DB7C2', // Teal luminoso para alto contraste no escuro
+    primaryDeep: palette.primaryDeep,
+    accent: palette.accent, // #FF7043
+    text: palette.ivory, // #FFF4DC
+    background: '#041417',
+    backgroundElement: '#0A2A30',
+    backgroundSelected: '#14444C',
+    textSecondary: brand.dark.textMuted, // #9FB7BB
+    success: '#2DD4BF',
     warning: '#FBBF24',
-    danger: '#F87171',
-    border: '#1E293B',
-    card: '#111827',
+    danger: '#FB7185',
+    border: brand.dark.border, // #14444C
+    card: '#082025',
+    surface: brand.dark.surface,
   },
 } as const;
 

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
+import * as SplashScreen from 'expo-splash-screen';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import * as SQLite from 'expo-sqlite';
 
@@ -117,13 +119,23 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
           'PRAGMA cipher_version;',
         );
 
+        const isExpoGo =
+          Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+
         if (!cipherCheck?.cipher_version) {
-          throw new Error(
-            'SQLCipher não está ativo. Certifique-se de que:\n' +
-              '  1. "useSQLCipher": true está configurado no app.json\n' +
-              '  2. Você está usando um Development Build (não Expo Go)\n' +
-              '  3. Executou "npx expo prebuild" ou "eas build" após a configuração',
-          );
+          if (isExpoGo) {
+            console.warn(
+              '[DatabaseProvider] AVISO: Executando dentro do Expo Go (SQLite sem SQLCipher compilado). ' +
+                'A criptografia AES-256 total estará ativa em builds nativos (dev-client/APK).',
+            );
+          } else {
+            throw new Error(
+              'SQLCipher não está ativo. Certifique-se de que:\n' +
+                '  1. "useSQLCipher": true está configurado no app.json\n' +
+                '  2. Você está usando um Development Build (não Expo Go)\n' +
+                '  3. Executou "npx expo prebuild" ou "eas build" após a configuração',
+            );
+          }
         }
 
         // ── 5. PRAGMAs de performance e segurança ─────────────────────
@@ -144,6 +156,7 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
         // ── 8. Disponibilizar ─────────────────────────────────────────
         if (mounted) {
           setState({ status: 'ready', value: { db, sqlite } });
+          SplashScreen.hideAsync().catch(() => {});
         }
       } catch (err) {
         console.error('[DatabaseProvider] Falha na inicialização:', err);
@@ -152,6 +165,7 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
             status: 'error',
             error: err instanceof Error ? err : new Error(String(err)),
           });
+          SplashScreen.hideAsync().catch(() => {});
         }
       }
     }

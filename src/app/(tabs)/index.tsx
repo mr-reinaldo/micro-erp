@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   ScrollView,
   View,
@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   useColorScheme,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   TrendingUp,
   Wallet,
@@ -24,6 +24,7 @@ import { CaixaRepository } from '@/repositories/caixa.repository';
 import { ProdutoRepository } from '@/repositories/produto.repository';
 import { VendaRepository } from '@/repositories/venda.repository';
 import { formatCentavosToBRL } from '@/utils/currency';
+import { Logo } from '@/components/brand/Logo';
 import { Colors } from '@/constants/theme';
 
 export default function DashboardScreen() {
@@ -63,9 +64,11 @@ export default function DashboardScreen() {
     }
   }, [db]);
 
-  useEffect(() => {
-    carregarDados();
-  }, [carregarDados]);
+  useFocusEffect(
+    useCallback(() => {
+      carregarDados();
+    }, [carregarDados])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -92,10 +95,12 @@ export default function DashboardScreen() {
       }>
       {/* Header Resumo */}
       <View style={styles.sectionHeader}>
+        <View style={styles.headerTopRow}>
+          <Logo variant="horizontal" mode={scheme === 'dark' ? 'dark' : 'light'} height={30} />
+        </View>
         <Text style={[styles.welcomeText, { color: colors.textSecondary }]}>
-          Visão Geral do Negócio
+          Painel de Indicadores & Balcão
         </Text>
-        <Text style={[styles.appTitle, { color: colors.text }]}>Micro ERP</Text>
       </View>
 
       {/* Grid de Cards de Indicadores */}
@@ -207,16 +212,16 @@ const styles = StyleSheet.create({
   sectionHeader: {
     marginBottom: 20,
   },
-  welcomeText: {
-    fontSize: 14,
-    fontWeight: '500',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
   },
-  appTitle: {
-    fontSize: 26,
-    fontWeight: '800',
-    marginTop: 4,
+  welcomeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.2,
   },
   grid: {
     flexDirection: 'row',
