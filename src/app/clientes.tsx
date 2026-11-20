@@ -7,16 +7,10 @@ import {
   TextInput,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   useColorScheme,
-  Modal,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   Alert,
   Switch,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
@@ -25,8 +19,6 @@ import {
   ShieldCheck,
   Phone,
   Plus,
-  X,
-  CheckCircle2,
   Trash2,
   Edit2,
   MapPin,
@@ -37,16 +29,22 @@ import { ClienteRepository } from '@/repositories/cliente.repository';
 import type { Cliente } from '@/database/types';
 import { formatDocument } from '@/utils/document';
 import { formatPhone } from '@/utils/phone';
-import { formatCentavosToBRL, parseBRLToCentavos } from '@/utils/currency';
+import { formatCentavosToBRL } from '@/utils/currency';
 import { nowISO } from '@/utils/date';
-import { Colors } from '@/constants/theme';
+import { Colors, Shadows } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { AppModal } from '@/components/ui/app-modal';
+import { AppButton } from '@/components/ui/app-button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { DocumentInput, PhoneInput, CurrencyInput } from '@/components/ui/masked-inputs';
 
 export default function ClientesScreen() {
   const db = useDatabase();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { topInset } = useAppSafeArea();
 
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [busca, setBusca] = useState('');
@@ -61,7 +59,7 @@ export default function ClientesScreen() {
   const [documento, setDocumento] = useState('');
   const [telefone, setTelefone] = useState('');
   const [endereco, setEndereco] = useState('');
-  const [limiteFiadoStr, setLimiteFiadoStr] = useState('');
+  const [limiteFiadoCentavos, setLimiteFiadoCentavos] = useState(0);
   const [consentimentoLgpd, setConsentimentoLgpd] = useState(true);
   const [salvando, setSalvando] = useState(false);
 
@@ -94,7 +92,7 @@ export default function ClientesScreen() {
     setDocumento('');
     setTelefone('');
     setEndereco('');
-    setLimiteFiadoStr('');
+    setLimiteFiadoCentavos(0);
     setConsentimentoLgpd(true);
     setModalAberto(true);
   };
@@ -106,11 +104,7 @@ export default function ClientesScreen() {
     setDocumento(cliente.documento ?? '');
     setTelefone(cliente.telefone ?? '');
     setEndereco(cliente.endereco ?? '');
-    setLimiteFiadoStr(
-      cliente.limiteFiadoCentavos > 0
-        ? (cliente.limiteFiadoCentavos / 100).toFixed(2).replace('.', ',')
-        : ''
-    );
+    setLimiteFiadoCentavos(cliente.limiteFiadoCentavos ?? 0);
     setConsentimentoLgpd(!!cliente.consentimentoLgpdEm);
     setModalAberto(true);
   };
@@ -124,7 +118,6 @@ export default function ClientesScreen() {
     try {
       setSalvando(true);
       const repo = new ClienteRepository(db);
-      const limiteCentavos = parseBRLToCentavos(limiteFiadoStr);
 
       if (clienteEditando) {
         await repo.atualizar(clienteEditando.id, {
@@ -133,7 +126,7 @@ export default function ClientesScreen() {
           documento: documento.trim() || null,
           telefone: telefone.trim() || null,
           endereco: endereco.trim() || null,
-          limiteFiadoCentavos: limiteCentavos,
+          limiteFiadoCentavos: limiteFiadoCentavos,
           consentimentoLgpdEm: consentimentoLgpd
             ? clienteEditando.consentimentoLgpdEm ?? nowISO()
             : null,
@@ -146,7 +139,7 @@ export default function ClientesScreen() {
           documento: documento.trim() || undefined,
           telefone: telefone.trim() || undefined,
           endereco: endereco.trim() || undefined,
-          limiteFiadoCentavos: limiteCentavos,
+          limiteFiadoCentavos: limiteFiadoCentavos,
           consentimentoLgpdEm: consentimentoLgpd ? nowISO() : undefined,
         });
         Alert.alert('Sucesso', 'Cliente cadastrado com sucesso!');
@@ -162,64 +155,55 @@ export default function ClientesScreen() {
   };
 
   const confirmarExclusao = (cliente: Cliente) => {
-    Alert.alert(
-      'Excluir Cliente',
-      `Deseja remover o cadastro de "${cliente.nome}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const repo = new ClienteRepository(db);
-              await repo.softDelete(cliente.id);
-              carregarClientes();
-            } catch (err: any) {
-              Alert.alert('Erro ao excluir', err.message ?? String(err));
-            }
-          },
+    Alert.alert('Excluir Cliente', `Deseja remover o cadastro de "${cliente.nome}"?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const repo = new ClienteRepository(db);
+            await repo.softDelete(cliente.id);
+            carregarClientes();
+          } catch (err: any) {
+            Alert.alert('Erro ao excluir', err.message ?? String(err));
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.background,
-          paddingTop: Math.max(insets.top, 16),
-          paddingBottom: Math.max(insets.bottom, 16),
-        },
-      ]}>
-      {/* Header com Voltar */}
+    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset + 4 }]}>
+      {/* Header com Voltar e Ação */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <TouchableOpacity
           style={[styles.backBtn, { backgroundColor: colors.backgroundElement }]}
+          activeOpacity={0.7}
           onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        >
           <ArrowLeft size={20} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.headerTitleBox}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Clientes</Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            {clientes.length} {clientes.length === 1 ? 'cliente cadastrado' : 'clientes cadastrados'}
+            {clientes.length} {clientes.length === 1 ? 'cadastrado' : 'cadastrados'}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.addBtn, { backgroundColor: colors.primary }]}
-          onPress={abrirModalNovo}>
-          <Plus size={18} color="#FFF" />
-          <Text style={styles.addBtnText}>Novo</Text>
+          style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
+          activeOpacity={0.75}
+          onPress={abrirModalNovo}
+        >
+          <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+          <Text style={styles.newBtnText}>Novo</Text>
         </TouchableOpacity>
       </View>
 
       {/* Busca */}
-      <View style={styles.searchSection}>
+      <View style={styles.searchContainer}>
         <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Search size={18} color={colors.textSecondary} />
           <TextInput
@@ -228,42 +212,35 @@ export default function ClientesScreen() {
             placeholderTextColor={colors.textSecondary}
             value={busca}
             onChangeText={setBusca}
-            clearButtonMode="while-editing"
           />
         </View>
       </View>
 
-      {/* Lista */}
+      {/* Lista / Empty State */}
       {loading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        <LoadingState message="Carregando clientes..." />
       ) : clientes.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Users size={48} color={colors.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            {busca ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado'}
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            {busca
-              ? `Nenhum resultado corresponde a "${busca}".`
-              : 'Cadastre seus clientes para registrar vendas no fiado e manter histórico.'}
-          </Text>
-          {!busca && (
-            <TouchableOpacity
-              style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
-              onPress={abrirModalNovo}>
-              <Plus size={16} color="#FFF" />
-              <Text style={styles.emptyBtnText}>Cadastrar Primeiro Cliente</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <EmptyState
+          icon={<Users size={36} color={colors.primary} />}
+          title="Nenhum cliente cadastrado"
+          description="Cadastre clientes para gerenciar limites de fiado e manter histórico de vendas."
+          actionTitle="Cadastrar Cliente"
+          actionIcon={<Plus size={18} color="#FFFFFF" strokeWidth={2.2} />}
+          onAction={abrirModalNovo}
+        />
       ) : (
         <FlatList
           data={clientes}
           keyExtractor={(item) => String(item.id)}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
           }
           contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
             const iniciais = item.nome
               .split(' ')
@@ -273,222 +250,178 @@ export default function ClientesScreen() {
               .toUpperCase();
 
             return (
-              <View style={[styles.clientCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={[styles.avatar, { backgroundColor: colors.backgroundSelected }]}>
-                    <Text style={[styles.avatarText, { color: colors.primary }]}>{iniciais}</Text>
+              <View
+                style={[
+                  styles.clientCard,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                  Shadows.card,
+                ]}
+              >
+                <View style={styles.clientTop}>
+                  <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
+                    <Text style={styles.avatarText}>{iniciais}</Text>
                   </View>
 
-                  <View style={styles.clientMainInfo}>
-                    <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
-                      {item.nome}
-                    </Text>
-                    {item.apelido && (
-                      <Text style={[styles.clientNick, { color: colors.textSecondary }]}>
-                        {item.apelido}
+                  <View style={styles.clientInfo}>
+                    <View style={styles.nameRow}>
+                      <Text style={[styles.clientName, { color: colors.text }]} numberOfLines={1}>
+                        {item.nome}
                       </Text>
-                    )}
+                      {item.apelido ? (
+                        <Text style={[styles.clientApelido, { color: colors.textSecondary }]}>
+                          ({item.apelido})
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {item.documento ? (
+                      <Text style={[styles.clientDoc, { color: colors.textSecondary }]}>
+                        {formatDocument(item.documento)}
+                      </Text>
+                    ) : null}
+
+                    {item.telefone ? (
+                      <View style={styles.phoneRow}>
+                        <Phone size={12} color={colors.primary} />
+                        <Text style={[styles.clientPhone, { color: colors.textSecondary }]}>
+                          {formatPhone(item.telefone)}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {item.endereco ? (
+                      <View style={styles.phoneRow}>
+                        <MapPin size={12} color={colors.textSecondary} />
+                        <Text style={[styles.clientPhone, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {item.endereco}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <View style={styles.cardActions}>
                     <TouchableOpacity
-                      style={styles.cardActionBtn}
+                      style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
+                      activeOpacity={0.7}
                       onPress={() => abrirModalEditar(item)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    >
                       <Edit2 size={16} color={colors.primary} />
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.cardActionBtn}
+                      style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
+                      activeOpacity={0.7}
                       onPress={() => confirmarExclusao(item)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    >
                       <Trash2 size={16} color={colors.danger} />
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                {/* Linha de Detalhes */}
-                <View style={[styles.detailsRow, { borderTopColor: colors.border }]}>
-                  {item.documento && (
-                    <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                      CPF: {formatDocument(item.documento)}
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.clientBottom}>
+                  <View style={styles.fiadoBox}>
+                    <CircleDollarSign size={14} color={colors.primary} />
+                    <Text style={[styles.fiadoLabel, { color: colors.textSecondary }]}>
+                      Limite Fiado:
                     </Text>
-                  )}
+                    <Text style={[styles.fiadoValue, { color: colors.text }]}>
+                      {item.limiteFiadoCentavos > 0
+                        ? formatCentavosToBRL(item.limiteFiadoCentavos)
+                        : 'Sem limite'}
+                    </Text>
+                  </View>
 
-                  {item.telefone && (
-                    <View style={styles.phoneBox}>
-                      <Phone size={13} color={colors.textSecondary} />
-                      <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                        {formatPhone(item.telefone)}
-                      </Text>
+                  {item.consentimentoLgpdEm ? (
+                    <View style={styles.lgpdBadge}>
+                      <ShieldCheck size={13} color="#16A34A" />
+                      <Text style={styles.lgpdText}>LGPD OK</Text>
                     </View>
-                  )}
-
-                  {item.limiteFiadoCentavos > 0 && (
-                    <View style={styles.phoneBox}>
-                      <CircleDollarSign size={13} color={colors.warning} />
-                      <Text style={[styles.detailText, { color: colors.warning }]}>
-                        Limite Fiado: {formatCentavosToBRL(item.limiteFiadoCentavos)}
-                      </Text>
-                    </View>
-                  )}
+                  ) : null}
                 </View>
-
-                {item.endereco && (
-                  <View style={styles.addressRow}>
-                    <MapPin size={13} color={colors.textSecondary} />
-                    <Text style={[styles.detailText, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {item.endereco}
-                    </Text>
-                  </View>
-                )}
-
-                {item.consentimentoLgpdEm && (
-                  <View style={styles.lgpdBadge}>
-                    <ShieldCheck size={13} color="#16A34A" />
-                    <Text style={styles.lgpdBadgeText}>Consentimento LGPD Registrado</Text>
-                  </View>
-                )}
               </View>
             );
           }}
         />
       )}
 
-      {/* Modal Criar/Editar */}
-      <Modal
-        animationType="slide"
-        transparent={true}
+      {/* Modal Criar/Editar com AppModal para respeitar os botões do Android */}
+      <AppModal
         visible={modalAberto}
-        onRequestClose={() => setModalAberto(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setModalAberto(false)}
-          />
+        onClose={() => setModalAberto(false)}
+        title={clienteEditando ? 'Editar Cliente' : 'Novo Cliente'}
+        subtitle="Informações para emissão e cobrança"
+      >
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome Completo *</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: João da Silva"
+          placeholderTextColor={colors.textSecondary}
+          value={nome}
+          onChangeText={setNome}
+        />
 
-          <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {clienteEditando ? 'Editar Cliente' : 'Novo Cliente'}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setModalAberto(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Apelido / Nome Curto</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: João da Oficina"
+          placeholderTextColor={colors.textSecondary}
+          value={apelido}
+          onChangeText={setApelido}
+        />
 
-            <ScrollView
-              style={styles.modalScroll}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome Completo *</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="Ex: João Ferreira da Silva"
-                placeholderTextColor={colors.textSecondary}
-                value={nome}
-                onChangeText={setNome}
-                returnKeyType="next"
-              />
+        <DocumentInput
+          value={documento}
+          onChangeDocument={(limpo) => setDocumento(limpo)}
+        />
 
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Apelido / Nome Fantasia</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="Ex: Seu João"
-                placeholderTextColor={colors.textSecondary}
-                value={apelido}
-                onChangeText={setApelido}
-                returnKeyType="next"
-              />
+        <PhoneInput
+          value={telefone}
+          onChangePhone={(limpo) => setTelefone(limpo)}
+        />
 
-              <View style={styles.twoInputsRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>CPF ou CNPJ</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                    placeholder="000.000.000-00"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="numeric"
-                    value={documento}
-                    onChangeText={setDocumento}
-                    returnKeyType="next"
-                  />
-                </View>
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Endereço Completo</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: Rua das Flores, 123 - Centro"
+          placeholderTextColor={colors.textSecondary}
+          value={endereco}
+          onChangeText={setEndereco}
+        />
 
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Telefone / WhatsApp</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                    placeholder="(00) 00000-0000"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="phone-pad"
-                    value={telefone}
-                    onChangeText={setTelefone}
-                    returnKeyType="next"
-                  />
-                </View>
-              </View>
+        <CurrencyInput
+          label="Limite de Fiado / Crédito"
+          centavos={limiteFiadoCentavos}
+          onChangeCentavos={setLimiteFiadoCentavos}
+        />
 
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Endereço</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="Rua, número, bairro..."
-                placeholderTextColor={colors.textSecondary}
-                value={endereco}
-                onChangeText={setEndereco}
-                returnKeyType="next"
-              />
-
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Limite de Fiado (R$)</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="Ex: 500,00"
-                placeholderTextColor={colors.textSecondary}
-                keyboardType="numeric"
-                value={limiteFiadoStr}
-                onChangeText={setLimiteFiadoStr}
-                returnKeyType="done"
-              />
-
-              {/* Consentimento LGPD */}
-              <View style={[styles.lgpdBox, { borderColor: colors.border }]}>
-                <View style={{ flex: 1, marginRight: 10 }}>
-                  <Text style={[styles.lgpdTitle, { color: colors.text }]}>Consentimento LGPD</Text>
-                  <Text style={[styles.lgpdSubtext, { color: colors.textSecondary }]}>
-                    O cliente consentiu expressamente com o tratamento dos seus dados para faturamento.
-                  </Text>
-                </View>
-                <Switch
-                  value={consentimentoLgpd}
-                  onValueChange={setConsentimentoLgpd}
-                  thumbColor={consentimentoLgpd ? colors.primary : '#ccc'}
-                />
-              </View>
-
-              <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: colors.primary }]}
-                disabled={salvando}
-                onPress={salvarCliente}>
-                {salvando ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <>
-                    <CheckCircle2 size={18} color="#FFF" />
-                    <Text style={styles.submitBtnText}>
-                      {clienteEditando ? 'Atualizar Cliente' : 'Salvar Cliente'}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
+        <View style={[styles.lgpdToggleRow, { backgroundColor: colors.backgroundElement }]}>
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={[styles.lgpdToggleTitle, { color: colors.text }]}>
+              Termo LGPD Aceito
+            </Text>
+            <Text style={[styles.lgpdToggleDesc, { color: colors.textSecondary }]}>
+              Cliente autorizou salvar dados cadastrais neste dispositivo.
+            </Text>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          <Switch
+            value={consentimentoLgpd}
+            onValueChange={setConsentimentoLgpd}
+            trackColor={{ false: colors.border, true: colors.primary }}
+          />
+        </View>
+
+        <View style={styles.modalActions}>
+          <AppButton
+            title={clienteEditando ? 'Atualizar Cliente' : 'Cadastrar Cliente'}
+            onPress={salvarCliente}
+            loading={salvando}
+            variant="primary"
+            size="lg"
+          />
+        </View>
+      </AppModal>
     </View>
   );
 }
@@ -501,52 +434,53 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   backBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
-    justifyContent: 'center',
+    borderRadius: 12,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
   headerTitleBox: {
     flex: 1,
+    marginLeft: 12,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '800',
+    letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 12,
     marginTop: 1,
   },
-  addBtn: {
+  newBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    gap: 4,
+    height: 38,
+    borderRadius: 12,
+    gap: 6,
   },
-  addBtnText: {
-    color: '#FFF',
-    fontSize: 13,
+  newBtnText: {
+    color: '#FFFFFF',
     fontWeight: '700',
+    fontSize: 13,
   },
-  searchSection: {
+  searchContainer: {
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
-    borderRadius: 12,
     borderWidth: 1,
+    borderRadius: 12,
     paddingHorizontal: 12,
+    height: 44,
     gap: 8,
   },
   searchInput: {
@@ -555,143 +489,107 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 24,
-    gap: 10,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
+    paddingBottom: 32,
     gap: 12,
   },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  emptyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    marginTop: 8,
-    gap: 6,
-  },
-  emptyBtnText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
   clientCard: {
-    padding: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
+    padding: 14,
   },
-  cardHeaderRow: {
+  clientTop: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
+  avatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
   avatarText: {
-    fontSize: 15,
+    color: '#FFFFFF',
     fontWeight: '800',
+    fontSize: 16,
   },
-  clientMainInfo: {
+  clientInfo: {
     flex: 1,
+    marginLeft: 12,
+    paddingRight: 6,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   clientName: {
     fontSize: 15,
     fontWeight: '700',
   },
-  clientNick: {
+  clientApelido: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  clientDoc: {
     fontSize: 12,
     marginTop: 2,
+  },
+  phoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3,
+  },
+  clientPhone: {
+    fontSize: 12,
   },
   cardActions: {
     flexDirection: 'row',
     gap: 8,
   },
-  cardActionBtn: {
-    padding: 6,
+  iconActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  detailsRow: {
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 10,
+  },
+  clientBottom: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    paddingTop: 10,
-    marginTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  detailText: {
+  fiadoBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  fiadoLabel: {
     fontSize: 12,
   },
-  phoneBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 6,
+  fiadoValue: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   lgpdBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
+    gap: 4,
     backgroundColor: '#DCFCE7',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
-    marginTop: 8,
-    gap: 4,
+    borderRadius: 8,
   },
-  lgpdBadgeText: {
-    color: '#16A34A',
+  lgpdText: {
     fontSize: 11,
     fontWeight: '700',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '90%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  modalScroll: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
+    color: '#16A34A',
   },
   fieldLabel: {
     fontSize: 13,
@@ -699,47 +597,30 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: {
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    marginBottom: 12,
+    borderWidth: 1.2,
+    borderRadius: 12,
+    height: 48,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    marginBottom: 14,
   },
-  twoInputsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  lgpdBox: {
+  lgpdToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 16,
-  },
-  lgpdTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  lgpdSubtext: {
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
-  },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
+    padding: 14,
     borderRadius: 12,
     marginBottom: 16,
-    gap: 6,
   },
-  submitBtnText: {
-    color: '#FFF',
-    fontSize: 15,
+  lgpdToggleTitle: {
+    fontSize: 14,
     fontWeight: '700',
+  },
+  lgpdToggleDesc: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  modalActions: {
+    marginTop: 4,
   },
 });

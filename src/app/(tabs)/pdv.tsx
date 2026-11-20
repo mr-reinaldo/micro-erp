@@ -7,12 +7,8 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Modal,
   Alert,
-  ActivityIndicator,
   useColorScheme,
-  Platform,
-  KeyboardAvoidingView,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import {
@@ -28,7 +24,7 @@ import {
   Banknote,
   QrCode,
   CalendarClock,
-  X,
+  Boxes,
 } from 'lucide-react-native';
 import { useDatabase } from '@/database';
 import { ProdutoRepository } from '@/repositories/produto.repository';
@@ -38,9 +34,15 @@ import { CategoriaRepository } from '@/repositories/categoria.repository';
 import { VendaRepository } from '@/repositories/venda.repository';
 import type { ProdutoComCategoria } from '@/repositories/produto.repository';
 import type { MeioPagamento, Cliente, Categoria } from '@/database/types';
-import { formatCentavosToBRL, parseBRLToCentavos } from '@/utils/currency';
+import { formatCentavosToBRL } from '@/utils/currency';
 import { SelectInput } from '@/components/ui/select-input';
-import { Colors } from '@/constants/theme';
+import { Colors, Shadows } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { AppModal } from '@/components/ui/app-modal';
+import { AppButton } from '@/components/ui/app-button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { CurrencyInput } from '@/components/ui/masked-inputs';
 
 interface ItemCarrinho {
   produto: ProdutoComCategoria;
@@ -52,6 +54,7 @@ export default function PdvScreen() {
   const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { topInset } = useAppSafeArea();
 
   // Estados principais
   const [produtos, setProdutos] = useState<ProdutoComCategoria[]>([]);
@@ -62,13 +65,13 @@ export default function PdvScreen() {
   const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Carrinho e Checkout
+  // Carrinho e Checkout (valores estritamente em centavos inteiros)
   const [carrinho, setCarrinho] = useState<ItemCarrinho[]>([]);
   const [modalCarrinhoVisivel, setModalCarrinhoVisivel] = useState(false);
   const [meioSelecionadoId, setMeioSelecionadoId] = useState<number | null>(null);
   const [clienteSelecionadoId, setClienteSelecionadoId] = useState<number | null>(null);
-  const [descontoStr, setDescontoStr] = useState('');
-  const [valorRecebidoStr, setValorRecebidoStr] = useState('');
+  const [descontoCentavos, setDescontoCentavos] = useState(0);
+  const [valorRecebidoCentavos, setValorRecebidoCentavos] = useState(0);
   const [salvando, setSalvando] = useState(false);
 
   const carregarDados = useCallback(async () => {
@@ -109,10 +112,10 @@ export default function PdvScreen() {
     }, [carregarDados])
   );
 
-  // Gestão do Carrinho
+  // Operações do Carrinho
   const adicionarAoCarrinho = (produto: ProdutoComCategoria) => {
     setCarrinho((prev) => {
-      const index = prev.findIndex((item) => item.produto.id === produto.id);
+      const index = prev.findIndex((i) => i.produto.id === produto.id);
       if (index >= 0) {
         const novo = [...prev];
         novo[index].quantidade += 1;
@@ -137,44 +140,57 @@ export default function PdvScreen() {
   };
 
   const removerDoCarrinho = (produtoId: number) => {
-    setCarrinho((prev) => prev.filter((item) => item.produto.id !== produtoId));
+    setCarrinho((prev) => prev.filter((i) => i.produto.id !== produtoId));
   };
 
   const limparCarrinho = () => {
-    Alert.alert('Esvaziar Carrinho', 'Deseja remover todos os itens do carrinho?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Esvaziar', style: 'destructive', onPress: () => setCarrinho([]) },
-    ]);
+    setCarrinho([]);
+    setDescontoCentavos(0);
+    setValorRecebidoCentavos(0);
   };
 
-  // Cálculos financeiros do carrinho
-  const totalItens = carrinho.reduce((acc, item) => acc + item.quantidade, 0);
+  // Totais do carrinho em centavos
+  const totalItensQtd = carrinho.reduce((sum, item) => sum + item.quantidade, 0);
   const subtotalCentavos = carrinho.reduce(
-    (acc, item) => acc + item.quantidade * item.produto.precoVendaCentavos,
+    (sum, item) => sum + item.quantidade * item.produto.precoVendaCentavos,
     0
   );
-  const descontoCentavos = parseBRLToCentavos(descontoStr);
   const totalFinalCentavos = Math.max(0, subtotalCentavos - descontoCentavos);
 
-  // Troco em dinheiro
-  const meioSelecionado = meiosPagamento.find((m) => m.id === meioSelecionadoId);
-  const isDinheiro = meioSelecionado?.tipo === 'DINHEIRO';
-  const valorRecebidoCentavos = parseBRLToCentavos(valorRecebidoStr);
+  // Meio de pagamento atual
+  const meioAtual = meiosPagamento.find((m) => m.id === meioSelecionadoId);
+  const isDinheiro = meioAtual?.tipo === 'DINHEIRO';
+  const isFiado = meioAtual?.tipo === 'FIADO';
   const trocoCentavos = Math.max(0, valorRecebidoCentavos - totalFinalCentavos);
+
+  const getPaymentIcon = (tipo: string) => {
+    switch (tipo) {
+      case 'DINHEIRO':
+        return <Banknote size={16} color={colors.primary} strokeWidth={2} />;
+      case 'PIX':
+        return <QrCode size={16} color={colors.primary} strokeWidth={2} />;
+      case 'FIADO':
+        return <CalendarClock size={16} color={colors.primary} strokeWidth={2} />;
+      default:
+        return <CreditCard size={16} color={colors.primary} strokeWidth={2} />;
+    }
+  };
 
   const finalizarVenda = async () => {
     if (carrinho.length === 0) {
-      Alert.alert('Atenção', 'Adicione pelo menos um item ao carrinho.');
+      Alert.alert('Aviso', 'O carrinho está vazio.');
       return;
     }
-
     if (!meioSelecionadoId) {
-      Alert.alert('Atenção', 'Selecione um meio de pagamento.');
+      Alert.alert('Validação', 'Por favor, selecione um meio de pagamento.');
       return;
     }
-
-    if (meioSelecionado?.tipo === 'FIADO' && !clienteSelecionadoId) {
-      Alert.alert('Atenção', 'Para vendas no Fiado, é obrigatório selecionar um cliente.');
+    if (isFiado && !clienteSelecionadoId) {
+      Alert.alert('Fiado Exige Cliente', 'Para vendas a prazo/fiado, selecione o cliente cadastrado.');
+      return;
+    }
+    if (isDinheiro && valorRecebidoCentavos > 0 && valorRecebidoCentavos < totalFinalCentavos) {
+      Alert.alert('Valor Insuficiente', 'O valor entregue pelo cliente é menor que o total a pagar.');
       return;
     }
 
@@ -183,62 +199,39 @@ export default function PdvScreen() {
       const vendaRepo = new VendaRepository(db);
 
       await vendaRepo.criar({
-        tipoOperacao: 'VENDA',
-        status: 'CONCLUIDO',
-        clienteId: clienteSelecionadoId ?? undefined,
-        descontoCentavos: descontoCentavos > 0 ? descontoCentavos : undefined,
+        clienteId: clienteSelecionadoId || undefined,
+        descontoCentavos,
         itens: carrinho.map((item) => ({
           tipoItem: 'PRODUTO',
           produtoId: item.produto.id,
-          descricaoSnapshot: item.produto.nome,
           quantidade: item.quantidade,
           precoUnitarioCentavos: item.produto.precoVendaCentavos,
           custoUnitarioCentavos: item.produto.precoCustoCentavos,
+          descricaoSnapshot: item.produto.nome,
         })),
         pagamento: {
           meioPagamentoId: meioSelecionadoId,
         },
       });
 
-      Alert.alert('Venda Realizada!', 'A venda foi registrada com sucesso no caixa e estoque.', [
-        {
-          text: 'OK',
-          onPress: () => {
-            setCarrinho([]);
-            setDescontoStr('');
-            setValorRecebidoStr('');
-            setClienteSelecionadoId(null);
-            setModalCarrinhoVisivel(false);
-            carregarDados();
-          },
-        },
-      ]);
+      const trocoMsg = isDinheiro && trocoCentavos > 0
+        ? `\nTroco: ${formatCentavosToBRL(trocoCentavos)}`
+        : '';
+
+      Alert.alert('Venda Concluída!', `Total: ${formatCentavosToBRL(totalFinalCentavos)}${trocoMsg}`);
+      limparCarrinho();
+      setModalCarrinhoVisivel(false);
+      carregarDados();
     } catch (err: any) {
-      Alert.alert('Erro ao finalizar venda', err.message ?? String(err));
+      Alert.alert('Erro ao Concluir Venda', err.message ?? String(err));
     } finally {
       setSalvando(false);
     }
   };
 
-  const getPaymentIcon = (tipo: string) => {
-    switch (tipo) {
-      case 'DINHEIRO':
-        return <Banknote size={16} color="#16A34A" />;
-      case 'PIX':
-        return <QrCode size={16} color="#0D9488" />;
-      case 'DEBITO':
-      case 'CREDITO':
-        return <CreditCard size={16} color="#2563EB" />;
-      case 'FIADO':
-        return <CalendarClock size={16} color="#EA580C" />;
-      default:
-        return <CreditCard size={16} color={colors.textSecondary} />;
-    }
-  };
-
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Barra de Busca de Produtos */}
+    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset + 4 }]}>
+      {/* Busca */}
       <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <Search size={18} color={colors.textSecondary} />
         <TextInput
@@ -247,12 +240,10 @@ export default function PdvScreen() {
           placeholderTextColor={colors.textSecondary}
           value={busca}
           onChangeText={setBusca}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
         />
       </View>
 
-      {/* Filtro de Categorias */}
+      {/* Categorias */}
       {categorias.length > 0 && (
         <View style={styles.categoriesSection}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
@@ -263,12 +254,15 @@ export default function PdvScreen() {
                   ? { backgroundColor: colors.primary, borderColor: colors.primary }
                   : { backgroundColor: colors.card, borderColor: colors.border },
               ]}
-              onPress={() => setCategoriaAtiva(null)}>
+              onPress={() => setCategoriaAtiva(null)}
+              activeOpacity={0.7}
+            >
               <Text
                 style={[
                   styles.categoryChipText,
-                  { color: categoriaAtiva === null ? '#FFFFFF' : colors.text },
-                ]}>
+                  { color: categoriaAtiva === null ? '#FFF' : colors.textSecondary },
+                ]}
+              >
                 Todos
               </Text>
             </TouchableOpacity>
@@ -284,12 +278,15 @@ export default function PdvScreen() {
                       ? { backgroundColor: colors.primary, borderColor: colors.primary }
                       : { backgroundColor: colors.card, borderColor: colors.border },
                   ]}
-                  onPress={() => setCategoriaAtiva(cat.id)}>
+                  onPress={() => setCategoriaAtiva(cat.id)}
+                  activeOpacity={0.7}
+                >
                   <Text
                     style={[
                       styles.categoryChipText,
-                      { color: active ? '#FFFFFF' : colors.text },
-                    ]}>
+                      { color: active ? '#FFF' : colors.textSecondary },
+                    ]}
+                  >
                     {cat.nome}
                   </Text>
                 </TouchableOpacity>
@@ -299,83 +296,69 @@ export default function PdvScreen() {
         </View>
       )}
 
-      {/* Catálogo de Produtos em Grade 2 Colunas */}
+      {/* Catálogo de Produtos */}
       {loading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        <LoadingState message="Carregando produtos para venda..." />
       ) : produtos.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <PackageOpen size={48} color={colors.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            {busca ? 'Nenhum produto encontrado' : 'Catálogo vazio'}
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            {busca
-              ? `Nenhum item corresponde à pesquisa "${busca}".`
-              : 'Cadastre seus produtos no estoque para iniciar as vendas.'}
-          </Text>
-          {!busca && (
-            <TouchableOpacity
-              style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
-              onPress={() => router.push('/estoque')}>
-              <Text style={styles.emptyBtnText}>Ir para o Estoque</Text>
-              <ArrowRight size={16} color="#FFFFFF" />
-            </TouchableOpacity>
-          )}
-        </View>
+        <EmptyState
+          icon={<PackageOpen size={36} color={colors.primary} />}
+          title="Nenhum produto encontrado"
+          description="Cadastre novos produtos no Estoque para começar a vender."
+          actionTitle="Ir para o Estoque"
+          actionIcon={<Boxes size={18} color="#FFFFFF" strokeWidth={2.2} />}
+          onAction={() => router.push('/estoque')}
+        />
       ) : (
         <FlatList
           data={produtos}
           keyExtractor={(item) => String(item.id)}
           numColumns={2}
-          columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={[
             styles.catalogGrid,
-            { paddingBottom: carrinho.length > 0 ? 90 : 20 },
+            { paddingBottom: carrinho.length > 0 ? 90 : 24 },
           ]}
+          columnWrapperStyle={styles.columnWrapper}
+          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
-            const itemNoCarrinho = carrinho.find((c) => c.produto.id === item.id);
-            const semEstoque = item.controlarEstoque && item.estoqueAtual <= 0;
+            const itemNoCarrinho = carrinho.find((i) => i.produto.id === item.id);
+            const qtdCarrinho = itemNoCarrinho ? itemNoCarrinho.quantidade : 0;
 
             return (
               <TouchableOpacity
                 style={[
                   styles.productCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                  itemNoCarrinho && { borderColor: colors.primary, borderWidth: 1.5 },
-                  semEstoque && { opacity: 0.6 },
+                  { backgroundColor: colors.card, borderColor: qtdCarrinho > 0 ? colors.primary : colors.border },
+                  Shadows.card,
                 ]}
-                activeOpacity={0.7}
-                onPress={() => adicionarAoCarrinho(item)}>
-                {itemNoCarrinho && (
+                activeOpacity={0.75}
+                onPress={() => adicionarAoCarrinho(item)}
+              >
+                {qtdCarrinho > 0 ? (
                   <View style={[styles.cartBadge, { backgroundColor: colors.primary }]}>
-                    <Text style={styles.cartBadgeText}>{itemNoCarrinho.quantidade}</Text>
+                    <Text style={styles.cartBadgeText}>{qtdCarrinho}</Text>
                   </View>
-                )}
+                ) : null}
 
                 <Text style={[styles.productName, { color: colors.text }]} numberOfLines={2}>
                   {item.nome}
                 </Text>
 
                 <View style={styles.productFooter}>
-                  <View>
-                    <Text style={[styles.productPrice, { color: colors.primary }]}>
+                  <View style={{ flex: 1, paddingRight: 4 }}>
+                    <Text
+                      style={[styles.productPrice, { color: colors.primary }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
                       {formatCentavosToBRL(item.precoVendaCentavos)}
                     </Text>
-                    <Text
-                      style={[
-                        styles.productStock,
-                        { color: semEstoque ? colors.danger : colors.textSecondary },
-                      ]}>
-                      {semEstoque ? 'Sem estoque' : `${item.estoqueAtual} ${item.unidadeMedida}`}
+                    <Text style={[styles.productStock, { color: colors.textSecondary }]}>
+                      {item.estoqueAtual} {item.unidadeMedida}
                     </Text>
                   </View>
 
-                  <View
-                    style={[
-                      styles.addBtnCircle,
-                      { backgroundColor: itemNoCarrinho ? colors.primary : colors.backgroundElement },
-                    ]}>
-                    <Plus size={16} color={itemNoCarrinho ? '#FFF' : colors.text} />
+                  <View style={[styles.addBtnCircle, { backgroundColor: colors.backgroundElement }]}>
+                    <Plus size={16} color={colors.primary} strokeWidth={2.4} />
                   </View>
                 </View>
               </TouchableOpacity>
@@ -386,291 +369,218 @@ export default function PdvScreen() {
 
       {/* Barra Flutuante de Carrinho / Checkout */}
       {carrinho.length > 0 && (
-        <View style={[styles.floatingCartBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <TouchableOpacity
-            style={styles.floatingCartContent}
-            activeOpacity={0.85}
-            onPress={() => setModalCarrinhoVisivel(true)}>
+        <View
+          style={[
+            styles.floatingCartBar,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.modal,
+          ]}
+        >
+          <View style={styles.floatingCartContent}>
             <View style={styles.floatingCartLeft}>
-              <View style={[styles.floatingCartIcon, { backgroundColor: colors.primary }]}>
-                <ShoppingCart size={18} color="#FFFFFF" />
+              <View style={[styles.floatingCartIcon, { backgroundColor: '#DCFCE7' }]}>
+                <ShoppingCart size={18} color="#16A34A" strokeWidth={2.2} />
               </View>
               <View>
                 <Text style={[styles.floatingCartQty, { color: colors.textSecondary }]}>
-                  {totalItens} {totalItens === 1 ? 'item' : 'itens'}
+                  {totalItensQtd} {totalItensQtd === 1 ? 'item' : 'itens'} no carrinho
                 </Text>
-                <Text style={[styles.floatingCartTotal, { color: colors.text }]}>
+                <Text style={[styles.floatingCartTotal, { color: colors.text }]} numberOfLines={1}>
                   {formatCentavosToBRL(totalFinalCentavos)}
                 </Text>
               </View>
             </View>
 
-            <View style={[styles.floatingCheckoutBtn, { backgroundColor: colors.success }]}>
+            <TouchableOpacity
+              style={[styles.floatingCheckoutBtn, { backgroundColor: colors.primary }, Shadows.button]}
+              activeOpacity={0.8}
+              onPress={() => setModalCarrinhoVisivel(true)}
+            >
               <Text style={styles.floatingCheckoutBtnText}>Cobrar</Text>
-              <ArrowRight size={16} color="#FFFFFF" />
-            </View>
-          </TouchableOpacity>
+              <ArrowRight size={16} color="#FFF" strokeWidth={2.4} />
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
-      {/* Modal Bottom Sheet: Carrinho Completo e Fechamento */}
-      <Modal
-        animationType="slide"
-        transparent={true}
+      {/* Modal de Finalização / Checkout (usando AppModal para respeitar os botões do Android) */}
+      <AppModal
         visible={modalCarrinhoVisivel}
-        onRequestClose={() => setModalCarrinhoVisivel(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setModalCarrinhoVisivel(false)}
-          />
-
-          <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
-            {/* Cabeçalho do Carrinho */}
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <View style={styles.modalHeaderTitleBox}>
-                <ShoppingCart size={20} color={colors.primary} />
-                <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  Carrinho ({totalItens})
+        onClose={() => setModalCarrinhoVisivel(false)}
+        title="Finalizar Venda"
+        subtitle={`${totalItensQtd} itens no carrinho`}
+      >
+        {/* Lista de Itens do Carrinho */}
+        <View style={styles.cartItemsContainer}>
+          {carrinho.map((item) => (
+            <View key={item.produto.id} style={[styles.cartRow, { borderBottomColor: colors.border }]}>
+              <View style={styles.cartRowInfo}>
+                <Text style={[styles.cartRowName, { color: colors.text }]} numberOfLines={1}>
+                  {item.produto.nome}
+                </Text>
+                <Text style={[styles.cartRowUnitPrice, { color: colors.textSecondary }]}>
+                  {formatCentavosToBRL(item.produto.precoVendaCentavos)} cada
                 </Text>
               </View>
 
-              <View style={styles.modalHeaderActions}>
+              <View style={styles.qtyControlBox}>
                 <TouchableOpacity
-                  style={styles.clearCartBtn}
-                  onPress={limparCarrinho}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                  <Trash2 size={18} color={colors.danger} />
+                  style={[styles.qtyBtn, { borderColor: colors.border }]}
+                  activeOpacity={0.7}
+                  onPress={() => alterarQuantidade(item.produto.id, -1)}
+                >
+                  <Minus size={13} color={colors.text} strokeWidth={2.2} />
                 </TouchableOpacity>
 
+                <Text style={[styles.qtyText, { color: colors.text }]}>{item.quantidade}</Text>
+
                 <TouchableOpacity
-                  style={styles.modalCloseBtn}
-                  onPress={() => setModalCarrinhoVisivel(false)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                  <X size={22} color={colors.textSecondary} />
+                  style={[styles.qtyBtn, { borderColor: colors.border }]}
+                  activeOpacity={0.7}
+                  onPress={() => alterarQuantidade(item.produto.id, 1)}
+                >
+                  <Plus size={13} color={colors.text} strokeWidth={2.2} />
                 </TouchableOpacity>
               </View>
-            </View>
 
-            <ScrollView
-              style={styles.modalScroll}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
-              {/* Lista de Itens do Carrinho */}
-              <View style={styles.cartItemsContainer}>
-                {carrinho.map((item) => (
-                  <View
-                    key={item.produto.id}
-                    style={[styles.cartRow, { borderBottomColor: colors.border }]}>
-                    <View style={styles.cartRowInfo}>
-                      <Text style={[styles.cartRowName, { color: colors.text }]} numberOfLines={1}>
-                        {item.produto.nome}
-                      </Text>
-                      <Text style={[styles.cartRowUnitPrice, { color: colors.textSecondary }]}>
-                        {formatCentavosToBRL(item.produto.precoVendaCentavos)} cada
-                      </Text>
-                    </View>
+              <Text style={[styles.cartRowTotal, { color: colors.text }]}>
+                {formatCentavosToBRL(item.quantidade * item.produto.precoVendaCentavos)}
+              </Text>
 
-                    <View style={styles.qtyControlBox}>
-                      <TouchableOpacity
-                        style={[styles.qtyBtn, { borderColor: colors.border }]}
-                        onPress={() => alterarQuantidade(item.produto.id, -1)}>
-                        <Minus size={14} color={colors.text} />
-                      </TouchableOpacity>
-
-                      <Text style={[styles.qtyText, { color: colors.text }]}>
-                        {item.quantidade}
-                      </Text>
-
-                      <TouchableOpacity
-                        style={[styles.qtyBtn, { borderColor: colors.border }]}
-                        onPress={() => alterarQuantidade(item.produto.id, 1)}>
-                        <Plus size={14} color={colors.text} />
-                      </TouchableOpacity>
-                    </View>
-
-                    <Text style={[styles.cartRowTotal, { color: colors.text }]}>
-                      {formatCentavosToBRL(item.quantidade * item.produto.precoVendaCentavos)}
-                    </Text>
-
-                    <TouchableOpacity
-                      style={styles.cartRowDelete}
-                      onPress={() => removerDoCarrinho(item.produto.id)}>
-                      <Trash2 size={16} color={colors.textSecondary} />
-                    </TouchableOpacity>
-                  </View>
-                ))}
-              </View>
-
-              {/* Seletor de Cliente */}
-              <View style={[styles.sectionBox, { borderTopColor: colors.border }]}>
-                <SelectInput
-                  label="Cliente (opcional - obrigatório para fiado)"
-                  placeholder="Consumidor Final"
-                  value={clienteSelecionadoId ?? 0}
-                  searchable={true}
-                  options={[
-                    { label: 'Consumidor Final (Padrão)', value: 0 },
-                    ...clientes.map((cli) => ({
-                      label: cli.nome,
-                      value: cli.id,
-                      subtitle: cli.documento ? `Doc: ${cli.documento}` : undefined,
-                    })),
-                  ]}
-                  onSelect={(val) => setClienteSelecionadoId(val === 0 ? null : Number(val))}
-                />
-              </View>
-
-              {/* Meios de Pagamento */}
-              <View style={[styles.sectionBox, { borderTopColor: colors.border }]}>
-                <View style={styles.sectionHeaderRow}>
-                  <CreditCard size={16} color={colors.primary} />
-                  <Text style={[styles.sectionSubtitle, { color: colors.text }]}>
-                    Forma de Pagamento
-                  </Text>
-                </View>
-
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalChips}>
-                  {meiosPagamento.map((meio) => {
-                    const active = meioSelecionadoId === meio.id;
-                    return (
-                      <TouchableOpacity
-                        key={meio.id}
-                        style={[
-                          styles.paymentCardChip,
-                          active
-                            ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                            : { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-                        ]}
-                        onPress={() => setMeioSelecionadoId(meio.id)}>
-                        {getPaymentIcon(meio.tipo)}
-                        <Text
-                          style={[
-                            styles.paymentCardText,
-                            { color: active ? '#FFFFFF' : colors.text },
-                          ]}>
-                          {meio.nome}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-
-              {/* Calculadora de Dinheiro & Troco */}
-              {isDinheiro && (
-                <View
-                  style={[
-                    styles.cashBox,
-                    { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-                  ]}>
-                  <Text style={[styles.cashBoxLabel, { color: colors.textSecondary }]}>
-                    Valor em Dinheiro Entregue pelo Cliente:
-                  </Text>
-                  <TextInput
-                    style={[styles.cashInput, { color: colors.text, borderColor: colors.border }]}
-                    placeholder="0,00"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="numeric"
-                    value={valorRecebidoStr}
-                    onChangeText={setValorRecebidoStr}
-                  />
-
-                  {valorRecebidoCentavos > 0 && (
-                    <View style={styles.trocoRow}>
-                      <Text style={[styles.trocoLabel, { color: colors.text }]}>Troco:</Text>
-                      <Text
-                        style={[
-                          styles.trocoValue,
-                          {
-                            color:
-                              valorRecebidoCentavos >= totalFinalCentavos
-                                ? colors.success
-                                : colors.danger,
-                          },
-                        ]}>
-                        {valorRecebidoCentavos >= totalFinalCentavos
-                          ? formatCentavosToBRL(trocoCentavos)
-                          : 'Valor insuficiente'}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              )}
-
-              {/* Campo de Desconto */}
-              <View style={[styles.descontoRow, { borderTopColor: colors.border }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.descontoLabel, { color: colors.textSecondary }]}>
-                    Desconto (R$)
-                  </Text>
-                </View>
-                <TextInput
-                  style={[styles.descontoInput, { color: colors.text, borderColor: colors.border }]}
-                  placeholder="0,00"
-                  placeholderTextColor={colors.textSecondary}
-                  keyboardType="numeric"
-                  value={descontoStr}
-                  onChangeText={setDescontoStr}
-                />
-              </View>
-
-              {/* Resumo de Valores */}
-              <View style={[styles.summaryBox, { backgroundColor: colors.backgroundElement }]}>
-                <View style={styles.summaryItemRow}>
-                  <Text style={[styles.summaryText, { color: colors.textSecondary }]}>Subtotal</Text>
-                  <Text style={[styles.summaryText, { color: colors.text }]}>
-                    {formatCentavosToBRL(subtotalCentavos)}
-                  </Text>
-                </View>
-
-                {descontoCentavos > 0 && (
-                  <View style={styles.summaryItemRow}>
-                    <Text style={[styles.summaryText, { color: colors.danger }]}>Desconto</Text>
-                    <Text style={[styles.summaryText, { color: colors.danger }]}>
-                      - {formatCentavosToBRL(descontoCentavos)}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
-
-                <View style={styles.summaryItemRow}>
-                  <Text style={[styles.summaryTotalLabel, { color: colors.text }]}>Total a Pagar</Text>
-                  <Text style={[styles.summaryTotalValue, { color: colors.primary }]}>
-                    {formatCentavosToBRL(totalFinalCentavos)}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Botão Concluir Venda */}
               <TouchableOpacity
-                style={[
-                  styles.submitSaleBtn,
-                  { backgroundColor: colors.success },
-                  salvando && { opacity: 0.7 },
-                ]}
-                disabled={salvando}
-                onPress={finalizarVenda}>
-                {salvando ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <>
-                    <CheckCircle2 size={20} color="#FFF" />
-                    <Text style={styles.submitSaleBtnText}>Concluir Venda</Text>
-                  </>
-                )}
+                style={styles.cartRowDelete}
+                activeOpacity={0.7}
+                onPress={() => removerDoCarrinho(item.produto.id)}
+              >
+                <Trash2 size={16} color={colors.danger} strokeWidth={2} />
               </TouchableOpacity>
-            </ScrollView>
+            </View>
+          ))}
+        </View>
+
+        {/* Seletor de Cliente */}
+        <SelectInput
+          label="Cliente (opcional - obrigatório para fiado)"
+          placeholder="Consumidor Final"
+          value={clienteSelecionadoId ?? 0}
+          searchable
+          options={[
+            { label: 'Consumidor Final (Padrão)', value: 0 },
+            ...clientes.map((cli) => ({
+              label: cli.nome,
+              value: cli.id,
+              subtitle: cli.documento ? `Doc: ${cli.documento}` : undefined,
+            })),
+          ]}
+          onSelect={(val) => setClienteSelecionadoId(val === 0 ? null : Number(val))}
+        />
+
+        {/* Formas de Pagamento em Chips Horizontais */}
+        <Text style={[styles.fieldLabel, { color: colors.text, marginTop: 4 }]}>Forma de Pagamento *</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalChips}>
+          {meiosPagamento.map((meio) => {
+            const active = meioSelecionadoId === meio.id;
+            return (
+              <TouchableOpacity
+                key={meio.id}
+                style={[
+                  styles.paymentCardChip,
+                  active
+                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                    : { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+                ]}
+                activeOpacity={0.7}
+                onPress={() => setMeioSelecionadoId(meio.id)}
+              >
+                {getPaymentIcon(meio.tipo)}
+                <Text
+                  style={[
+                    styles.paymentCardText,
+                    { color: active ? '#FFFFFF' : colors.text, fontWeight: active ? '700' : '500' },
+                  ]}
+                >
+                  {meio.nome}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {/* Calculadora de Dinheiro & Troco sem floats */}
+        {isDinheiro && (
+          <View style={[styles.cashBox, { backgroundColor: colors.backgroundElement, borderColor: colors.border }]}>
+            <CurrencyInput
+              label="Valor em Dinheiro Entregue pelo Cliente"
+              centavos={valorRecebidoCentavos}
+              onChangeCentavos={setValorRecebidoCentavos}
+            />
+
+            {valorRecebidoCentavos > 0 && (
+              <View style={styles.trocoRow}>
+                <Text style={[styles.trocoLabel, { color: colors.text }]}>Troco:</Text>
+                <Text
+                  style={[
+                    styles.trocoValue,
+                    {
+                      color: valorRecebidoCentavos >= totalFinalCentavos ? colors.success : colors.danger,
+                    },
+                  ]}
+                >
+                  {valorRecebidoCentavos >= totalFinalCentavos
+                    ? formatCentavosToBRL(trocoCentavos)
+                    : 'Valor insuficiente'}
+                </Text>
+              </View>
+            )}
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        )}
+
+        {/* Desconto sem floats */}
+        <CurrencyInput
+          label="Desconto na Venda"
+          centavos={descontoCentavos}
+          onChangeCentavos={setDescontoCentavos}
+        />
+
+        {/* Resumo de Valores */}
+        <View style={[styles.summaryBox, { backgroundColor: colors.backgroundElement }]}>
+          <View style={styles.summaryItemRow}>
+            <Text style={[styles.summaryText, { color: colors.textSecondary }]}>Subtotal</Text>
+            <Text style={[styles.summaryText, { color: colors.text }]}>
+              {formatCentavosToBRL(subtotalCentavos)}
+            </Text>
+          </View>
+
+          {descontoCentavos > 0 && (
+            <View style={styles.summaryItemRow}>
+              <Text style={[styles.summaryText, { color: colors.danger }]}>Desconto</Text>
+              <Text style={[styles.summaryText, { color: colors.danger }]}>
+                - {formatCentavosToBRL(descontoCentavos)}
+              </Text>
+            </View>
+          )}
+
+          <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.summaryItemRow}>
+            <Text style={[styles.summaryTotalLabel, { color: colors.text }]}>Total a Pagar</Text>
+            <Text style={[styles.summaryTotalValue, { color: colors.primary }]}>
+              {formatCentavosToBRL(totalFinalCentavos)}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.modalActions}>
+          <AppButton
+            title="Concluir Venda e Emitir"
+            onPress={finalizarVenda}
+            loading={salvando}
+            variant="primary"
+            size="lg"
+            icon={<CheckCircle2 size={20} color="#FFFFFF" strokeWidth={2.2} />}
+          />
+        </View>
+      </AppModal>
     </View>
   );
 }
@@ -679,13 +589,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 16,
-    paddingTop: 12,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
-    height: 46,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     marginBottom: 10,
@@ -710,7 +619,6 @@ const styles = StyleSheet.create({
   },
   categoryChipText: {
     fontSize: 13,
-    fontWeight: '600',
   },
   catalogGrid: {
     gap: 12,
@@ -772,39 +680,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
-    marginTop: 60,
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    marginTop: 14,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 18,
-  },
-  emptyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: 10,
-    marginTop: 20,
-    gap: 8,
-  },
-  emptyBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
   floatingCartBar: {
     position: 'absolute',
     bottom: 12,
@@ -812,11 +687,6 @@ const styles = StyleSheet.create({
     right: 16,
     borderRadius: 16,
     borderWidth: 1,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
   },
   floatingCartContent: {
     flexDirection: 'row',
@@ -827,20 +697,20 @@ const styles = StyleSheet.create({
   floatingCartLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   floatingCartIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
   },
   floatingCartQty: {
-    fontSize: 12,
+    fontSize: 11,
   },
   floatingCartTotal: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
   },
   floatingCheckoutBtn: {
@@ -853,60 +723,17 @@ const styles = StyleSheet.create({
   },
   floatingCheckoutBtnText: {
     color: '#FFF',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '90%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  modalHeaderTitleBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  modalHeaderActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  clearCartBtn: {
-    padding: 4,
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  modalScroll: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-  },
   cartItemsContainer: {
-    marginBottom: 8,
+    marginBottom: 12,
   },
   cartRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 10,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   cartRowInfo: {
     flex: 1,
@@ -924,167 +751,103 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginRight: 10,
+    marginRight: 12,
   },
   qtyBtn: {
     width: 28,
     height: 28,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   qtyText: {
     fontSize: 14,
     fontWeight: '700',
-    minWidth: 20,
+    minWidth: 16,
     textAlign: 'center',
   },
   cartRowTotal: {
     fontSize: 14,
     fontWeight: '700',
-    minWidth: 64,
-    textAlign: 'right',
+    marginRight: 10,
   },
   cartRowDelete: {
-    padding: 6,
-    marginLeft: 6,
+    padding: 4,
   },
-  sectionBox: {
-    paddingTop: 14,
-    marginTop: 6,
-    borderTopWidth: 1,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-  },
-  sectionSubtitle: {
-    fontSize: 14,
-    fontWeight: '700',
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 6,
   },
   horizontalChips: {
     gap: 8,
-    paddingBottom: 4,
-  },
-  choiceChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  choiceChipText: {
-    fontSize: 13,
-    fontWeight: '600',
+    paddingVertical: 4,
+    marginBottom: 14,
   },
   paymentCardChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
     borderWidth: 1,
-    gap: 6,
   },
   paymentCardText: {
     fontSize: 13,
-    fontWeight: '600',
   },
   cashBox: {
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    marginTop: 12,
-  },
-  cashBoxLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 6,
-  },
-  cashInput: {
-    height: 42,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    fontSize: 15,
-    fontWeight: '700',
+    marginBottom: 12,
   },
   trocoRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(0,0,0,0.1)',
   },
   trocoLabel: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   trocoValue: {
     fontSize: 16,
     fontWeight: '800',
   },
-  descontoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 12,
-    marginTop: 12,
-    borderTopWidth: 1,
-  },
-  descontoLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  descontoInput: {
-    width: 100,
-    height: 38,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    textAlign: 'right',
-    fontSize: 14,
-  },
   summaryBox: {
     padding: 14,
-    borderRadius: 12,
-    marginTop: 14,
-    gap: 8,
+    borderRadius: 14,
+    marginBottom: 16,
   },
   summaryItemRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 6,
   },
   summaryText: {
     fontSize: 13,
+    fontWeight: '500',
   },
   summaryDivider: {
-    height: 1,
-    marginVertical: 4,
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 8,
   },
   summaryTotalLabel: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
   },
   summaryTotalValue: {
     fontSize: 20,
     fontWeight: '800',
   },
-  submitSaleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginTop: 16,
-    marginBottom: 10,
-    gap: 8,
-  },
-  submitSaleBtnText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: '800',
+  modalActions: {
+    marginTop: 4,
   },
 });

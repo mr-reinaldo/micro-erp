@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { ChevronDown, Check, X, Search } from 'lucide-react-native';
 import { Colors } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
 
 export interface SelectOption<T = string | number> {
   label: string;
@@ -45,6 +46,7 @@ export function SelectInput<T extends string | number>({
 }: SelectInputProps<T>) {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { modalBottomInset } = useAppSafeArea();
 
   const [modalAberto, setModalAberto] = useState(false);
   const [busca, setBusca] = useState('');
@@ -123,7 +125,7 @@ export function SelectInput<T extends string | number>({
             onPress={() => setModalAberto(false)}
           />
 
-          <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
+          <View style={[styles.modalSheet, { backgroundColor: colors.card, paddingBottom: modalBottomInset }]}>
             {/* Header */}
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>

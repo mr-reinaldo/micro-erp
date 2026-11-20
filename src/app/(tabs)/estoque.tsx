@@ -1,76 +1,74 @@
-import { Colors } from "@/constants/theme";
-import { useDatabase } from "@/database";
-import type { UNIDADE_MEDIDA } from "@/database/schema";
-import type { Categoria } from "@/database/types";
-import { CategoriaRepository } from "@/repositories/categoria.repository";
-import { EstoqueRepository } from "@/repositories/estoque.repository";
-import type { ProdutoComCategoria } from "@/repositories/produto.repository";
-import { ProdutoRepository } from "@/repositories/produto.repository";
+import React, { useState, useCallback } from 'react';
 import {
-  calcularMargemLucroBps,
-  formatBpsToPercentual,
-  formatCentavosToBRL,
-  parseBRLToCentavos,
-} from "@/utils/currency";
-import { SelectInput } from "@/components/ui/select-input";
-import { useFocusEffect } from "expo-router";
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TextInput,
+  TouchableOpacity,
+  RefreshControl,
+  useColorScheme,
+  Alert,
+} from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import {
+  Plus,
+  Search,
   AlertTriangle,
   ArrowUpCircle,
   Barcode,
-  PackageCheck,
-  Plus,
-  Search,
-  X,
-} from "lucide-react-native";
-import { useCallback, useState } from "react";
+  Boxes,
+} from 'lucide-react-native';
+import { useDatabase } from '@/database';
+import { ProdutoRepository, type ProdutoComCategoria } from '@/repositories/produto.repository';
+import { EstoqueRepository } from '@/repositories/estoque.repository';
+import { CategoriaRepository } from '@/repositories/categoria.repository';
+import type { Categoria } from '@/database/types';
+import type { UNIDADE_MEDIDA } from '@/database/schema';
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  useColorScheme,
-  View,
-} from "react-native";
+  formatCentavosToBRL,
+  calcularMargemLucroBps,
+  formatBpsToPercentual,
+} from '@/utils/currency';
+import { Colors, Shadows } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { AppModal } from '@/components/ui/app-modal';
+import { AppButton } from '@/components/ui/app-button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { CurrencyInput } from '@/components/ui/masked-inputs';
+import { SelectInput } from '@/components/ui/select-input';
 
 export default function EstoqueScreen() {
   const db = useDatabase();
   const scheme = useColorScheme();
-  const colors = Colors[scheme === "dark" ? "dark" : "light"];
+  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { topInset } = useAppSafeArea();
 
   const [produtos, setProdutos] = useState<ProdutoComCategoria[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   // Modais
   const [modalNovoAberto, setModalNovoAberto] = useState(false);
   const [modalEntradaAberto, setModalEntradaAberto] = useState(false);
-  const [produtoSelecionado, setProdutoSelecionado] =
-    useState<ProdutoComCategoria | null>(null);
+  const [produtoSelecionado, setProdutoSelecionado] = useState<ProdutoComCategoria | null>(null);
 
-  // Form Novo Produto
-  const [nome, setNome] = useState("");
-  const [codigoBarras, setCodigoBarras] = useState("");
-  const [precoCusto, setPrecoCusto] = useState("");
-  const [precoVenda, setPrecoVenda] = useState("");
-  const [estoqueInicial, setEstoqueInicial] = useState("10");
-  const [estoqueMinimo, setEstoqueMinimo] = useState("3");
-  const [unidadeMedida, setUnidadeMedida] = useState("UN");
+  // Form Novo Produto (estritamente em centavos inteiros, sem floats!)
+  const [nome, setNome] = useState('');
+  const [codigoBarras, setCodigoBarras] = useState('');
+  const [custoCentavos, setCustoCentavos] = useState(0);
+  const [vendaCentavos, setVendaCentavos] = useState(0);
+  const [estoqueInicial, setEstoqueInicial] = useState('10');
+  const [estoqueMinimo, setEstoqueMinimo] = useState('3');
+  const [unidadeMedida, setUnidadeMedida] = useState('UN');
   const [categoriaId, setCategoriaId] = useState<number | undefined>(undefined);
   const [salvando, setSalvando] = useState(false);
 
   // Form Entrada de Estoque
-  const [qtdEntrada, setQtdEntrada] = useState("1");
+  const [qtdEntrada, setQtdEntrada] = useState('1');
 
   const carregarDados = useCallback(async () => {
     try {
@@ -79,7 +77,7 @@ export default function EstoqueScreen() {
 
       const [listaProds, listaCats] = await Promise.all([
         prodRepo.listar({ query: busca }),
-        catRepo.listar("PRODUTO"),
+        catRepo.listar('PRODUTO'),
       ]);
 
       setProdutos(listaProds);
@@ -88,7 +86,7 @@ export default function EstoqueScreen() {
         setCategoriaId(listaCats[0].id);
       }
     } catch (err) {
-      console.error("[Estoque] Erro ao carregar catálogo:", err);
+      console.error('[Estoque] Erro ao carregar catálogo:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -98,17 +96,17 @@ export default function EstoqueScreen() {
   useFocusEffect(
     useCallback(() => {
       carregarDados();
-    }, [carregarDados]),
+    }, [carregarDados])
   );
 
   const abrirModalNovo = () => {
-    setNome("");
-    setCodigoBarras("");
-    setPrecoCusto("");
-    setPrecoVenda("");
-    setEstoqueInicial("10");
-    setEstoqueMinimo("3");
-    setUnidadeMedida("UN");
+    setNome('');
+    setCodigoBarras('');
+    setCustoCentavos(0);
+    setVendaCentavos(0);
+    setEstoqueInicial('10');
+    setEstoqueMinimo('3');
+    setUnidadeMedida('UN');
     setModalNovoAberto(true);
   };
 
@@ -117,18 +115,15 @@ export default function EstoqueScreen() {
     carregarDados();
   };
 
-  // Cálculo de Margem em tempo real
-  const custoCent = parseBRLToCentavos(precoCusto);
-  const vendaCent = parseBRLToCentavos(precoVenda);
-  const margemEstimada = calcularMargemLucroBps(vendaCent, custoCent);
+  const margemEstimada = calcularMargemLucroBps(vendaCentavos, custoCentavos);
 
   const salvarNovoProduto = async () => {
     if (!nome.trim()) {
-      Alert.alert("Validação", "Por favor, informe o nome do produto.");
+      Alert.alert('Validação', 'Por favor, informe o nome do produto.');
       return;
     }
-    if (vendaCent <= 0) {
-      Alert.alert("Validação", "Por favor, informe um preço de venda válido.");
+    if (vendaCentavos <= 0) {
+      Alert.alert('Validação', 'Por favor, informe um preço de venda válido.');
       return;
     }
 
@@ -143,8 +138,8 @@ export default function EstoqueScreen() {
       const novoProduto = await prodRepo.criar({
         nome: nome.trim(),
         codigoBarras: codigoBarras.trim() || undefined,
-        precoCustoCentavos: custoCent,
-        precoVendaCentavos: vendaCent,
+        precoCustoCentavos: custoCentavos,
+        precoVendaCentavos: vendaCentavos,
         estoqueAtual: qtdIni,
         estoqueMinimo: qtdMin,
         unidadeMedida: unidadeMedida as (typeof UNIDADE_MEDIDA)[number],
@@ -152,31 +147,20 @@ export default function EstoqueScreen() {
         controlarEstoque: true,
       });
 
-      // Se informou estoque inicial positivo, registrar no Kardex
       if (qtdIni > 0) {
         await estRepo.registrarMovimentacao({
           produtoId: novoProduto.id,
-          tipoMovimento: "ENTRADA_COMPRA",
+          tipoMovimento: 'ENTRADA_COMPRA',
           quantidade: qtdIni,
-          custoUnitarioCentavos: custoCent,
-          motivo: "Saldo de estoque inicial",
+          custoUnitarioCentavos: custoCentavos,
+          motivo: 'Saldo de estoque inicial',
         });
       }
 
-      Alert.alert(
-        "Sucesso",
-        `Produto "${novoProduto.nome}" cadastrado com sucesso!`,
-      );
       setModalNovoAberto(false);
-      setNome("");
-      setCodigoBarras("");
-      setPrecoCusto("");
-      setPrecoVenda("");
-      setEstoqueInicial("10");
-      setEstoqueMinimo("3");
       carregarDados();
     } catch (err: any) {
-      Alert.alert("Erro ao salvar produto", err.message ?? String(err));
+      Alert.alert('Erro ao salvar produto', err.message ?? String(err));
     } finally {
       setSalvando(false);
     }
@@ -186,7 +170,7 @@ export default function EstoqueScreen() {
     if (!produtoSelecionado) return;
     const qtd = parseFloat(qtdEntrada);
     if (isNaN(qtd) || qtd <= 0) {
-      Alert.alert("Validação", "Informe uma quantidade positiva para entrada.");
+      Alert.alert('Validação', 'Informe uma quantidade positiva para entrada.');
       return;
     }
 
@@ -195,30 +179,25 @@ export default function EstoqueScreen() {
       const estRepo = new EstoqueRepository(db);
       await estRepo.registrarMovimentacao({
         produtoId: produtoSelecionado.id,
-        tipoMovimento: "ENTRADA_COMPRA",
+        tipoMovimento: 'ENTRADA_COMPRA',
         quantidade: qtd,
         custoUnitarioCentavos: produtoSelecionado.precoCustoCentavos,
-        motivo: "Entrada manual de reposição",
+        motivo: 'Reposição rápida de estoque',
       });
 
-      Alert.alert(
-        "Sucesso",
-        `Entrada de ${qtd} ${produtoSelecionado.unidadeMedida} registrada com sucesso!`,
-      );
       setModalEntradaAberto(false);
-      setQtdEntrada("1");
       setProdutoSelecionado(null);
       carregarDados();
     } catch (err: any) {
-      Alert.alert("Erro na entrada", err.message ?? String(err));
+      Alert.alert('Erro na reposição', err.message ?? String(err));
     } finally {
       setSalvando(false);
     }
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Barra de Busca + Botão Novo */}
+    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset + 4 }]}>
+      {/* Barra de Busca e Ação Única */}
       <View style={styles.topBar}>
         <View
           style={[
@@ -236,36 +215,31 @@ export default function EstoqueScreen() {
           />
         </View>
 
-        <TouchableOpacity
-          style={[styles.addBtn, { backgroundColor: colors.primary }]}
-          onPress={abrirModalNovo}
-        >
-          <Plus size={20} color="#FFFFFF" />
-          <Text style={styles.addBtnText}>Novo</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Lista de Estoque */}
-      {loading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
-      ) : produtos.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <PackageCheck size={48} color={colors.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            Nenhum produto cadastrado
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            Cadastre os itens da sua loja para controlar estoque e realizar
-            vendas no PDV.
-          </Text>
+        {/* Botão Novo no topo só aparece se já existirem produtos cadastrados */}
+        {produtos.length > 0 ? (
           <TouchableOpacity
-            style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
+            style={[styles.addBtn, { backgroundColor: colors.primary }, Shadows.button]}
+            activeOpacity={0.75}
             onPress={abrirModalNovo}
           >
-            <Plus size={18} color="#FFFFFF" />
-            <Text style={styles.emptyBtnText}>Cadastrar Primeiro Produto</Text>
+            <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+            <Text style={styles.addBtnText}>Novo</Text>
           </TouchableOpacity>
-        </View>
+        ) : null}
+      </View>
+
+      {/* Conteúdo: Loading / Empty State / Lista */}
+      {loading ? (
+        <LoadingState message="Carregando estoque..." />
+      ) : produtos.length === 0 ? (
+        <EmptyState
+          icon={<Boxes size={34} color={colors.primary} />}
+          title="Nenhum produto cadastrado"
+          description="Cadastre os itens da sua loja para controlar estoque e realizar vendas com agilidade no PDV."
+          actionTitle="Cadastrar Primeiro Produto"
+          actionIcon={<Plus size={18} color="#FFFFFF" strokeWidth={2.2} />}
+          onAction={abrirModalNovo}
+        />
       ) : (
         <FlatList
           data={produtos}
@@ -278,51 +252,39 @@ export default function EstoqueScreen() {
             />
           }
           contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => {
-            const isCritico =
-              item.controlarEstoque && item.estoqueAtual <= item.estoqueMinimo;
+            const isCritico = item.controlarEstoque && item.estoqueAtual <= item.estoqueMinimo;
 
             return (
               <View
                 style={[
                   styles.itemCard,
                   { backgroundColor: colors.card, borderColor: colors.border },
+                  Shadows.card,
                 ]}
               >
                 <View style={styles.itemHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[styles.itemName, { color: colors.text }]}
-                      numberOfLines={1}
-                    >
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={[styles.itemName, { color: colors.text }]} numberOfLines={1}>
                       {item.nome}
                     </Text>
                     {item.categoriaNome ? (
-                      <Text
-                        style={[
-                          styles.itemCat,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
+                      <Text style={[styles.itemCat, { color: colors.textSecondary }]}>
                         {item.categoriaNome}
                       </Text>
                     ) : null}
                     {item.codigoBarras ? (
                       <View style={styles.codeRow}>
                         <Barcode size={13} color={colors.textSecondary} />
-                        <Text
-                          style={[
-                            styles.itemCode,
-                            { color: colors.textSecondary },
-                          ]}
-                        >
+                        <Text style={[styles.itemCode, { color: colors.textSecondary }]}>
                           {item.codigoBarras}
                         </Text>
                       </View>
                     ) : null}
                   </View>
 
-                  <View style={{ alignItems: "flex-end", gap: 6 }}>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
                     {isCritico && (
                       <View style={styles.alertBadge}>
                         <AlertTriangle size={13} color="#D97706" />
@@ -331,40 +293,26 @@ export default function EstoqueScreen() {
                     )}
 
                     <TouchableOpacity
-                      style={[
-                        styles.quickEntryBtn,
-                        { borderColor: colors.primary },
-                      ]}
+                      style={[styles.quickEntryBtn, { borderColor: colors.primary }]}
+                      activeOpacity={0.7}
                       onPress={() => {
                         setProdutoSelecionado(item);
                         setModalEntradaAberto(true);
                       }}
                     >
                       <ArrowUpCircle size={14} color={colors.primary} />
-                      <Text
-                        style={[
-                          styles.quickEntryText,
-                          { color: colors.primary },
-                        ]}
-                      >
+                      <Text style={[styles.quickEntryText, { color: colors.primary }]}>
                         + Repor
                       </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                <View
-                  style={[styles.divider, { backgroundColor: colors.border }]}
-                />
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
                 <View style={styles.itemFooter}>
                   <View>
-                    <Text
-                      style={[
-                        styles.stockLabel,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
+                    <Text style={[styles.stockLabel, { color: colors.textSecondary }]}>
                       Estoque Atual
                     </Text>
                     <Text
@@ -377,26 +325,15 @@ export default function EstoqueScreen() {
                     </Text>
                   </View>
 
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text
-                      style={[
-                        styles.stockLabel,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
-                      Preço de Venda
-                    </Text>
+                  <View style={{ alignItems: 'flex-end' }}>
                     <Text
                       style={[styles.priceValue, { color: colors.primary }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
                     >
                       {formatCentavosToBRL(item.precoVendaCentavos)}
                     </Text>
-                    <Text
-                      style={[
-                        styles.marginText,
-                        { color: colors.textSecondary },
-                      ]}
-                    >
+                    <Text style={[styles.marginText, { color: colors.textSecondary }]}>
                       Margem: {formatBpsToPercentual(item.margemLucroBps)}
                     </Text>
                   </View>
@@ -407,278 +344,152 @@ export default function EstoqueScreen() {
         />
       )}
 
-      {/* Modal: Novo Produto */}
-      <Modal
+      {/* Modal: Novo Produto (usando AppModal para respeitar os botões do Android) */}
+      <AppModal
         visible={modalNovoAberto}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setModalNovoAberto(false)}
+        onClose={() => setModalNovoAberto(false)}
+        title="Novo Produto"
+        subtitle="Preencha os dados do item para venda e estoque"
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={styles.modalOverlay}
-        >
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setModalNovoAberto(false)}
-          />
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.card, paddingBottom: 20 },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Novo Produto
-              </Text>
-              <TouchableOpacity
-                onPress={() => setModalNovoAberto(false)}
-                hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-              >
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome do Produto *</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: Café em Grãos 500g"
+          placeholderTextColor={colors.textSecondary}
+          value={nome}
+          onChangeText={setNome}
+        />
 
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.formScroll}
-            >
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                Nome do Produto *
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  { color: colors.text, borderColor: colors.border },
-                ]}
-                placeholder="Ex: Refrigerante Lata 350ml"
-                placeholderTextColor={colors.textSecondary}
-                value={nome}
-                onChangeText={setNome}
-              />
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Código de Barras</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Opcional (EAN-13 ou código interno)"
+          placeholderTextColor={colors.textSecondary}
+          value={codigoBarras}
+          onChangeText={setCodigoBarras}
+          keyboardType="numeric"
+        />
 
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                Código de Barras
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  { color: colors.text, borderColor: colors.border },
-                ]}
-                placeholder="Opcional (EAN-13 ou similar)"
-                placeholderTextColor={colors.textSecondary}
-                value={codigoBarras}
-                onChangeText={setCodigoBarras}
-                keyboardType="numeric"
-              />
-
-              <View style={styles.rowTwoCols}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                    Preço de Custo (R$)
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      { color: colors.text, borderColor: colors.border },
-                    ]}
-                    placeholder="0,00"
-                    placeholderTextColor={colors.textSecondary}
-                    value={precoCusto}
-                    onChangeText={setPrecoCusto}
-                    keyboardType="numeric"
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                    Preço de Venda (R$) *
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      { color: colors.text, borderColor: colors.border },
-                    ]}
-                    placeholder="0,00"
-                    placeholderTextColor={colors.textSecondary}
-                    value={precoVenda}
-                    onChangeText={setPrecoVenda}
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-
-              {vendaCent > 0 && (
-                <View
-                  style={[styles.marginBadge, { backgroundColor: "#F0FDF4" }]}
-                >
-                  <Text style={styles.marginBadgeText}>
-                    Margem estimada sobre o custo:{" "}
-                    {formatBpsToPercentual(margemEstimada)}
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.rowTwoCols}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                    Estoque Inicial
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      { color: colors.text, borderColor: colors.border },
-                    ]}
-                    placeholder="10"
-                    placeholderTextColor={colors.textSecondary}
-                    value={estoqueInicial}
-                    onChangeText={setEstoqueInicial}
-                    keyboardType="numeric"
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                    Estoque Mínimo
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      { color: colors.text, borderColor: colors.border },
-                    ]}
-                    placeholder="3"
-                    placeholderTextColor={colors.textSecondary}
-                    value={estoqueMinimo}
-                    onChangeText={setEstoqueMinimo}
-                    keyboardType="numeric"
-                  />
-                </View>
-              </View>
-
-              <SelectInput
-                label="Unidade de Medida"
-                value={unidadeMedida}
-                options={[
-                  { label: 'Unidade (UN)', value: 'UN' },
-                  { label: 'Quilograma (KG)', value: 'KG' },
-                  { label: 'Litro (L)', value: 'L' },
-                  { label: 'Metro (MT)', value: 'MT' },
-                  { label: 'Caixa (CX)', value: 'CX' },
-                  { label: 'Pacote (PCT)', value: 'PCT' },
-                  { label: 'Grama (G)', value: 'G' },
-                  { label: 'Mililitro (ML)', value: 'ML' },
-                ]}
-                onSelect={(u) => setUnidadeMedida(u as (typeof UNIDADE_MEDIDA)[number])}
-              />
-
-              {categorias.length > 0 && (
-                <SelectInput
-                  label="Categoria do Produto"
-                  placeholder="Selecione uma categoria (opcional)"
-                  value={categoriaId ?? 0}
-                  options={[
-                    { label: 'Sem Categoria', value: 0 },
-                    ...categorias.map((cat) => ({
-                      label: cat.nome,
-                      value: cat.id,
-                      color: cat.corHex ?? undefined,
-                    })),
-                  ]}
-                  onSelect={(val) => setCategoriaId(val === 0 ? undefined : Number(val))}
-                />
-              )}
-
-              <TouchableOpacity
-                style={[styles.saveBtn, { backgroundColor: colors.primary }]}
-                disabled={salvando}
-                onPress={salvarNovoProduto}
-              >
-                {salvando ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text style={styles.saveBtnText}>Salvar Produto</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Modal: Repor Estoque */}
-      <Modal
-        visible={modalEntradaAberto}
-        animationType="fade"
-        transparent
-        onRequestClose={() => setModalEntradaAberto(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setModalEntradaAberto(false)}
-          />
-          <View
-            style={[styles.modalCardSmall, { backgroundColor: colors.card }]}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                Repor Estoque
-              </Text>
-              <TouchableOpacity
-                onPress={() => setModalEntradaAberto(false)}
-                hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
-              >
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            {produtoSelecionado && (
-              <View style={{ marginBottom: 14 }}>
-                <Text style={[styles.prodNameEntry, { color: colors.text }]}>
-                  {produtoSelecionado.nome}
-                </Text>
-                <Text style={{ fontSize: 13, color: colors.textSecondary }}>
-                  Estoque atual: {produtoSelecionado.estoqueAtual}{" "}
-                  {produtoSelecionado.unidadeMedida}
-                </Text>
-              </View>
-            )}
-
-            <Text style={[styles.fieldLabel, { color: colors.text }]}>
-              Quantidade de Entrada *
-            </Text>
-            <TextInput
-              style={[
-                styles.input,
-                { color: colors.text, borderColor: colors.border },
-              ]}
-              placeholder="Ex: 5"
-              placeholderTextColor={colors.textSecondary}
-              value={qtdEntrada}
-              onChangeText={setQtdEntrada}
-              keyboardType="numeric"
+        <View style={styles.rowTwoCols}>
+          <View style={{ flex: 1 }}>
+            <CurrencyInput
+              label="Preço de Custo"
+              centavos={custoCentavos}
+              onChangeCentavos={setCustoCentavos}
             />
-
-            <TouchableOpacity
-              style={[
-                styles.saveBtn,
-                { backgroundColor: colors.primary, marginTop: 14 },
-              ]}
-              disabled={salvando}
-              onPress={salvarEntradaEstoque}
-            >
-              {salvando ? (
-                <ActivityIndicator color="#FFF" />
-              ) : (
-                <Text style={styles.saveBtnText}>Confirmar Entrada</Text>
-              )}
-            </TouchableOpacity>
+          </View>
+          <View style={{ flex: 1 }}>
+            <CurrencyInput
+              label="Preço de Venda"
+              required
+              centavos={vendaCentavos}
+              onChangeCentavos={setVendaCentavos}
+            />
           </View>
         </View>
-      </Modal>
+
+        {vendaCentavos > 0 && custoCentavos > 0 ? (
+          <View style={[styles.marginBadge, { backgroundColor: '#F0FDF4' }]}>
+            <Text style={styles.marginBadgeText}>
+              Margem sobre o custo: {formatBpsToPercentual(margemEstimada)}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.rowTwoCols}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Estoque Inicial</Text>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+              placeholder="10"
+              placeholderTextColor={colors.textSecondary}
+              value={estoqueInicial}
+              onChangeText={setEstoqueInicial}
+              keyboardType="numeric"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.fieldLabel, { color: colors.text }]}>Estoque Mínimo</Text>
+            <TextInput
+              style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+              placeholder="3"
+              placeholderTextColor={colors.textSecondary}
+              value={estoqueMinimo}
+              onChangeText={setEstoqueMinimo}
+              keyboardType="numeric"
+            />
+          </View>
+        </View>
+
+        <SelectInput
+          label="Unidade de Medida"
+          value={unidadeMedida}
+          options={[
+            { label: 'Unidade (UN)', value: 'UN' },
+            { label: 'Quilograma (KG)', value: 'KG' },
+            { label: 'Grama (G)', value: 'G' },
+            { label: 'Litro (L)', value: 'L' },
+            { label: 'Metro (M)', value: 'M' },
+            { label: 'Caixa (CX)', value: 'CX' },
+            { label: 'Pacote (PCT)', value: 'PCT' },
+          ]}
+          onSelect={(val) => setUnidadeMedida(String(val))}
+        />
+
+        {categorias.length > 0 ? (
+          <SelectInput
+            label="Categoria do Produto"
+            value={categoriaId}
+            options={categorias.map((c) => ({
+              label: c.nome,
+              value: c.id,
+              color: c.corHex ?? undefined,
+            }))}
+            onSelect={(val) => setCategoriaId(Number(val))}
+          />
+        ) : null}
+
+        <View style={styles.modalActions}>
+          <AppButton
+            title="Salvar Produto"
+            onPress={salvarNovoProduto}
+            loading={salvando}
+            variant="primary"
+            size="lg"
+          />
+        </View>
+      </AppModal>
+
+      {/* Modal: Reposição de Estoque */}
+      <AppModal
+        visible={modalEntradaAberto}
+        onClose={() => setModalEntradaAberto(false)}
+        title="Repor Estoque"
+        subtitle={produtoSelecionado?.nome}
+      >
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>
+          Quantidade a Adicionar ({produtoSelecionado?.unidadeMedida ?? 'UN'})
+        </Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="1"
+          placeholderTextColor={colors.textSecondary}
+          value={qtdEntrada}
+          onChangeText={setQtdEntrada}
+          keyboardType="numeric"
+          autoFocus
+        />
+
+        <View style={styles.modalActions}>
+          <AppButton
+            title="Confirmar Entrada no Estoque"
+            onPress={salvarEntradaEstoque}
+            loading={salvando}
+            variant="primary"
+            size="lg"
+          />
+        </View>
+      </AppModal>
     </View>
   );
 }
@@ -686,21 +497,22 @@ export default function EstoqueScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
   },
   topBar: {
-    flexDirection: "row",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
-    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
   searchBox: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
     paddingHorizontal: 12,
     height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
     gap: 8,
   },
   searchInput: {
@@ -708,224 +520,134 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   addBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 12,
     paddingHorizontal: 14,
     height: 44,
-    borderRadius: 10,
     gap: 6,
   },
   addBtnText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
+    color: '#FFFFFF',
+    fontWeight: '700',
     fontSize: 14,
   },
   listContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 32,
     gap: 12,
-    paddingBottom: 24,
   },
   itemCard: {
-    padding: 14,
-    borderRadius: 12,
+    borderRadius: 16,
     borderWidth: 1,
+    padding: 14,
   },
   itemHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
   itemName: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   itemCat: {
     fontSize: 12,
     marginTop: 2,
   },
   codeRow: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
     marginTop: 4,
   },
   itemCode: {
-    fontSize: 12,
+    fontSize: 11,
   },
   alertBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FEF3C7",
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FEF3C7',
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
-    gap: 4,
+    borderRadius: 8,
   },
   alertText: {
-    color: "#D97706",
     fontSize: 11,
-    fontWeight: "700",
+    fontWeight: '700',
+    color: '#D97706',
   },
   quickEntryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 4,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
   quickEntryText: {
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: '700',
   },
   divider: {
-    height: 1,
+    height: StyleSheet.hairlineWidth,
     marginVertical: 10,
   },
   itemFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   stockLabel: {
     fontSize: 11,
-    textTransform: "uppercase",
   },
   stockValue: {
-    fontSize: 16,
-    fontWeight: "700",
-    marginTop: 2,
+    fontSize: 15,
+    fontWeight: '700',
+    marginTop: 1,
   },
   priceValue: {
-    fontSize: 16,
-    fontWeight: "800",
-    marginTop: 2,
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.3,
   },
   marginText: {
     fontSize: 11,
-    marginTop: 2,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 24,
-    gap: 8,
-  },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 18,
-    marginBottom: 12,
-  },
-  emptyBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 10,
-    gap: 6,
-  },
-  emptyBtnText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-    fontSize: 14,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalCard: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    maxHeight: "90%",
-  },
-  modalCardSmall: {
-    margin: 20,
-    borderRadius: 16,
-    padding: 20,
-    alignSelf: "center",
-    width: "90%",
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  formScroll: {
-    gap: 12,
-    paddingBottom: 24,
+    marginTop: 1,
   },
   fieldLabel: {
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: '600',
+    marginBottom: 6,
   },
   input: {
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 14,
+    borderWidth: 1.2,
+    borderRadius: 12,
+    height: 48,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    marginBottom: 12,
   },
   rowTwoCols: {
-    flexDirection: "row",
-    gap: 10,
+    flexDirection: 'row',
+    gap: 12,
   },
   marginBadge: {
-    padding: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#BBF7D0",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    marginBottom: 14,
   },
   marginBadgeText: {
-    color: "#16A34A",
+    color: '#16A34A',
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: '600',
   },
-  unitsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  unitChip: {
-    flex: 1,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  unitChipText: {
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  saveBtn: {
-    height: 48,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 8,
-  },
-  saveBtnText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-    fontSize: 15,
-  },
-  prodNameEntry: {
-    fontSize: 16,
-    fontWeight: "700",
-    marginBottom: 2,
+  modalActions: {
+    marginTop: 16,
   },
 });

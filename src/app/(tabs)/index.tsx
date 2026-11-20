@@ -6,18 +6,16 @@ import {
   StyleSheet,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   useColorScheme,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
-  TrendingUp,
-  Wallet,
   AlertTriangle,
   Receipt,
-  PlusCircle,
-  PackagePlus,
+  ShoppingCart,
+  Boxes,
   ArrowRight,
+  ShieldCheck,
 } from 'lucide-react-native';
 import { useDatabase } from '@/database';
 import { CaixaRepository } from '@/repositories/caixa.repository';
@@ -25,18 +23,22 @@ import { ProdutoRepository } from '@/repositories/produto.repository';
 import { VendaRepository } from '@/repositories/venda.repository';
 import { formatCentavosToBRL } from '@/utils/currency';
 import { Logo } from '@/components/brand/Logo';
-import { Colors } from '@/constants/theme';
+import { Colors, Shadows } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { LoadingState } from '@/components/ui/loading-state';
 
 export default function DashboardScreen() {
   const db = useDatabase();
   const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { topInset } = useAppSafeArea();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saldoCaixa, setSaldoCaixa] = useState(0);
   const [totalEntradas, setTotalEntradas] = useState(0);
+  const [totalSaidas, setTotalSaidas] = useState(0);
   const [qtdEstoqueCritico, setQtdEstoqueCritico] = useState(0);
   const [qtdVendasHoje, setQtdVendasHoje] = useState(0);
 
@@ -54,6 +56,7 @@ export default function DashboardScreen() {
 
       setSaldoCaixa(resumoCaixa.saldoLiquidoCentavos);
       setTotalEntradas(resumoCaixa.totalEntradasCentavos);
+      setTotalSaidas(resumoCaixa.totalSaidasCentavos);
       setQtdEstoqueCritico(criticos.length);
       setQtdVendasHoje(vendas.length);
     } catch (err) {
@@ -77,11 +80,8 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-          Carregando indicadores...
-        </Text>
+      <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset }]}>
+        <LoadingState message="Carregando indicadores do balcão..." />
       </View>
     );
   }
@@ -89,101 +89,141 @@ export default function DashboardScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingTop: topInset + 8 }]}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
-      }>
-      {/* Header Resumo */}
+      }
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Header com Logo oficial e badge de segurança offline */}
       <View style={styles.sectionHeader}>
         <View style={styles.headerTopRow}>
-          <Logo variant="horizontal" mode={scheme === 'dark' ? 'dark' : 'light'} height={30} />
+          <Logo variant="horizontal" mode={scheme === 'dark' ? 'dark' : 'light'} height={28} />
+          <View style={[styles.badgeOffline, { backgroundColor: scheme === 'dark' ? '#0F383D' : '#E6F4F1' }]}>
+            <ShieldCheck size={14} color={colors.primary} />
+            <Text style={[styles.badgeOfflineText, { color: colors.primary }]}>100% Offline</Text>
+          </View>
         </View>
         <Text style={[styles.welcomeText, { color: colors.textSecondary }]}>
-          Painel de Indicadores & Balcão
+          Painel de Vendas e Caixa
         </Text>
       </View>
 
-      {/* Grid de Cards de Indicadores */}
+      {/* Hero Card: Saldo do Período em Destaque (Design inspirado em docs/ideias) */}
+      <View
+        style={[
+          styles.heroCard,
+          { backgroundColor: scheme === 'dark' ? '#0A2A30' : colors.primary },
+          Shadows.card,
+        ]}
+      >
+        <Text style={styles.heroLabel}>Saldo Líquido em Caixa</Text>
+        <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>
+          {formatCentavosToBRL(saldoCaixa)}
+        </Text>
+
+        <View style={styles.heroFooter}>
+          <View style={styles.heroFooterItem}>
+            <Text style={styles.heroSubLabel}>Entradas</Text>
+            <Text style={styles.heroSubValue} numberOfLines={1}>
+              {formatCentavosToBRL(totalEntradas)}
+            </Text>
+          </View>
+          <View style={styles.heroDivider} />
+          <View style={styles.heroFooterItem}>
+            <Text style={styles.heroSubLabel}>Saídas</Text>
+            <Text style={styles.heroSubValue} numberOfLines={1}>
+              {formatCentavosToBRL(totalSaidas)}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Grid de Cards de Indicadores Rápidos */}
       <View style={styles.grid}>
-        {/* Card Saldo Caixa */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {/* Card Operações/Vendas */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.card,
+          ]}
+        >
           <View style={styles.cardHeader}>
             <View style={[styles.iconCircle, { backgroundColor: '#E0F2FE' }]}>
-              <Wallet size={20} color="#0284C7" />
+              <Receipt size={18} color="#0284C7" strokeWidth={2.2} />
             </View>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Saldo em Caixa</Text>
-          </View>
-          <Text style={[styles.cardValue, { color: colors.text }]}>
-            {formatCentavosToBRL(saldoCaixa)}
-          </Text>
-          <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
-            Líquido acumulado
-          </Text>
-        </View>
-
-        {/* Card Entradas */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconCircle, { backgroundColor: '#DCFCE7' }]}>
-              <TrendingUp size={20} color="#16A34A" />
-            </View>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Entradas</Text>
-          </View>
-          <Text style={[styles.cardValue, { color: colors.success }]}>
-            {formatCentavosToBRL(totalEntradas)}
-          </Text>
-          <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
-            Total recebido
-          </Text>
-        </View>
-
-        {/* Card Vendas Concluídas */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.cardHeader}>
-            <View style={[styles.iconCircle, { backgroundColor: '#F3E8FF' }]}>
-              <Receipt size={20} color="#9333EA" />
-            </View>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Operações</Text>
+            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Vendas</Text>
           </View>
           <Text style={[styles.cardValue, { color: colors.text }]}>{qtdVendasHoje}</Text>
           <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
-            Registros cadastrados
+            Realizadas no PDV
           </Text>
         </View>
 
         {/* Card Estoque Crítico */}
-        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.card,
+          ]}
+        >
           <View style={styles.cardHeader}>
-            <View style={[styles.iconCircle, { backgroundColor: '#FEF3C7' }]}>
-              <AlertTriangle size={20} color="#D97706" />
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: qtdEstoqueCritico > 0 ? '#FEF3C7' : '#F1F5F9' },
+              ]}
+            >
+              <AlertTriangle
+                size={18}
+                color={qtdEstoqueCritico > 0 ? '#D97706' : colors.textSecondary}
+                strokeWidth={2.2}
+              />
             </View>
-            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Estoque Crítico</Text>
+            <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Estoque Baixo</Text>
           </View>
-          <Text style={[styles.cardValue, { color: qtdEstoqueCritico > 0 ? colors.warning : colors.text }]}>
+          <Text
+            style={[
+              styles.cardValue,
+              { color: qtdEstoqueCritico > 0 ? colors.warning : colors.text },
+            ]}
+          >
             {qtdEstoqueCritico}
           </Text>
           <Text style={[styles.cardSubtext, { color: colors.textSecondary }]}>
-            {qtdEstoqueCritico > 0 ? 'Itens abaixo do mínimo' : 'Estoque regular'}
+            {qtdEstoqueCritico > 0 ? 'Abaixo do mínimo' : 'Estoque regular'}
           </Text>
         </View>
       </View>
 
-      {/* Ações Rápidas */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Ações Rápidas</Text>
+      {/* Ações Rápidas sem duplicidade */}
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>Ações do Balcão</Text>
       <View style={styles.actionsContainer}>
         <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: colors.primary }]}
-          onPress={() => router.push('/pdv')}>
-          <PlusCircle size={20} color="#FFFFFF" />
-          <Text style={styles.actionBtnText}>Nova Venda (PDV)</Text>
+          style={[styles.actionBtn, { backgroundColor: colors.primary }, Shadows.button]}
+          activeOpacity={0.75}
+          onPress={() => router.push('/pdv')}
+        >
+          <ShoppingCart size={20} color="#FFFFFF" strokeWidth={2.2} />
+          <Text style={styles.actionBtnText}>Abrir PDV / Nova Venda</Text>
           <ArrowRight size={18} color="#FFFFFF" style={styles.actionArrow} />
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.actionBtnSecondary, { backgroundColor: colors.card, borderColor: colors.border }]}
-          onPress={() => router.push('/estoque')}>
-          <PackagePlus size={20} color={colors.primary} />
-          <Text style={[styles.actionBtnSecondaryText, { color: colors.text }]}>Gerenciar Estoque</Text>
+          style={[
+            styles.actionBtnSecondary,
+            { backgroundColor: colors.card, borderColor: colors.border },
+            Shadows.button,
+          ]}
+          activeOpacity={0.75}
+          onPress={() => router.push('/estoque')}
+        >
+          <Boxes size={20} color={colors.primary} strokeWidth={2.2} />
+          <Text style={[styles.actionBtnSecondaryText, { color: colors.text }]}>
+            Catálogo & Estoque
+          </Text>
           <ArrowRight size={18} color={colors.textSecondary} style={styles.actionArrow} />
         </TouchableOpacity>
       </View>
@@ -196,66 +236,110 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 14,
+    paddingHorizontal: 16,
+    paddingBottom: 36,
   },
   sectionHeader: {
-    marginBottom: 20,
+    marginBottom: 16,
   },
   headerTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 4,
+  },
+  badgeOffline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  badgeOfflineText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   welcomeText: {
     fontSize: 13,
+    fontWeight: '500',
+  },
+  heroCard: {
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 16,
+  },
+  heroLabel: {
+    fontSize: 13,
+    color: 'rgba(255, 255, 255, 0.82)',
     fontWeight: '600',
-    letterSpacing: 0.2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  heroValue: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginVertical: 8,
+    letterSpacing: -0.5,
+  },
+  heroFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 10,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  heroFooterItem: {
+    flex: 1,
+  },
+  heroDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+    marginHorizontal: 16,
+  },
+  heroSubLabel: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.75)',
+    marginBottom: 2,
+  },
+  heroSubValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   grid: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 12,
-    marginBottom: 24,
+    marginBottom: 20,
   },
   card: {
-    flexBasis: '48%',
-    flexGrow: 1,
-    padding: 16,
-    borderRadius: 14,
+    flex: 1,
+    borderRadius: 16,
     borderWidth: 1,
+    padding: 14,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   iconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    justifyContent: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   cardLabel: {
     fontSize: 12,
     fontWeight: '600',
-    flexShrink: 1,
   },
   cardValue: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '800',
     marginBottom: 2,
   },
@@ -263,38 +347,39 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     marginBottom: 12,
+    letterSpacing: -0.3,
   },
   actionsContainer: {
-    gap: 12,
+    gap: 10,
   },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    borderRadius: 12,
-    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
   },
   actionBtnText: {
     color: '#FFFFFF',
-    fontWeight: '700',
     fontSize: 15,
-    flex: 1,
+    fontWeight: '700',
+    marginLeft: 12,
   },
   actionBtnSecondary: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    gap: 10,
   },
   actionBtnSecondaryText: {
-    fontWeight: '600',
     fontSize: 15,
-    flex: 1,
+    fontWeight: '600',
+    marginLeft: 12,
   },
   actionArrow: {
     marginLeft: 'auto',

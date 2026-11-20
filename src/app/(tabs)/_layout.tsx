@@ -1,7 +1,6 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { useColorScheme, Platform, TouchableOpacity } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useColorScheme, TouchableOpacity } from 'react-native';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -10,39 +9,25 @@ import {
   Layers,
 } from 'lucide-react-native';
 import { Colors } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
 
 export default function TabLayout() {
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-  const insets = useSafeAreaInsets();
-
-  // Garante elevação segura acima da barra de 3 botões do Android e home bar do iOS
-  const bottomInset = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 12);
+  const { tabBottomInset } = useAppSafeArea();
 
   return (
     <Tabs
       screenOptions={{
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: colors.card,
-          elevation: 0,
-          shadowOpacity: 0,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-        },
-        headerTitleStyle: {
-          fontWeight: '800',
-          fontSize: 18,
-          color: colors.text,
-        },
+        headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: 58 + bottomInset,
-          paddingBottom: bottomInset,
+          height: 56 + tabBottomInset,
+          paddingBottom: tabBottomInset,
           paddingTop: 6,
           elevation: 8,
           shadowColor: '#000',
@@ -80,7 +65,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="pdv"
         options={{
-          title: 'Ponto de Venda',
+          title: 'PDV',
           tabBarLabel: 'PDV',
           tabBarIcon: ({ color, size }) => (
             <ShoppingCart size={size ?? 22} color={color} strokeWidth={2.2} />
@@ -90,7 +75,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="caixa"
         options={{
-          title: 'Livro-Caixa',
+          title: 'Caixa',
           tabBarLabel: 'Caixa',
           tabBarIcon: ({ color, size }) => (
             <CircleDollarSign size={size ?? 22} color={color} strokeWidth={2.2} />
@@ -110,7 +95,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="cadastros"
         options={{
-          title: 'Gestão & Cadastros',
+          title: 'Mais',
           tabBarLabel: 'Mais',
           tabBarIcon: ({ color, size }) => (
             <Layers size={size ?? 22} color={color} strokeWidth={2.2} />

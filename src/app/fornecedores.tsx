@@ -7,15 +7,9 @@ import {
   TextInput,
   TouchableOpacity,
   RefreshControl,
-  ActivityIndicator,
   useColorScheme,
-  Modal,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   Alert,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { eq, isNull, and, like, or } from 'drizzle-orm';
 import {
@@ -23,8 +17,6 @@ import {
   Search,
   Truck,
   Plus,
-  X,
-  CheckCircle2,
   Phone,
   Trash2,
   Edit2,
@@ -37,14 +29,20 @@ import type { Fornecedor } from '@/database/types';
 import { formatDocument } from '@/utils/document';
 import { formatPhone } from '@/utils/phone';
 import { nowISO } from '@/utils/date';
-import { Colors } from '@/constants/theme';
+import { Colors, Shadows } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { AppModal } from '@/components/ui/app-modal';
+import { AppButton } from '@/components/ui/app-button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { DocumentInput, PhoneInput } from '@/components/ui/masked-inputs';
 
 export default function FornecedoresScreen() {
   const db = useDatabase();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { topInset } = useAppSafeArea();
 
   const [lista, setLista] = useState<Fornecedor[]>([]);
   const [busca, setBusca] = useState('');
@@ -109,24 +107,26 @@ export default function FornecedoresScreen() {
     setModalAberto(true);
   };
 
-  const abrirModalEditar = (item: Fornecedor) => {
-    setEditando(item);
-    setNome(item.nome);
-    setContatoNome(item.contatoNome ?? '');
-    setTelefone(item.telefone ?? '');
-    setDocumento(item.documento ?? '');
-    setChavePix(item.chavePix ?? '');
+  const abrirModalEditar = (forn: Fornecedor) => {
+    setEditando(forn);
+    setNome(forn.nome);
+    setContatoNome(forn.contatoNome ?? '');
+    setTelefone(forn.telefone ?? '');
+    setDocumento(forn.documento ?? '');
+    setChavePix(forn.chavePix ?? '');
     setModalAberto(true);
   };
 
   const salvarFornecedor = async () => {
     if (!nome.trim()) {
-      Alert.alert('Validação', 'Por favor, informe a razão social ou nome do fornecedor.');
+      Alert.alert('Validação', 'Por favor, informe a razão social ou nome fantasia.');
       return;
     }
 
     try {
       setSalvando(true);
+      const agora = nowISO();
+
       if (editando) {
         await db
           .update(fornecedores)
@@ -136,21 +136,23 @@ export default function FornecedoresScreen() {
             telefone: telefone.trim() || null,
             documento: documento.trim() || null,
             chavePix: chavePix.trim() || null,
-            updatedAt: nowISO(),
+            updatedAt: agora,
           })
           .where(eq(fornecedores.id, editando.id));
-        Alert.alert('Sucesso', 'Fornecedor atualizado!');
+
+        Alert.alert('Sucesso', 'Fornecedor atualizado com sucesso!');
       } else {
         await db.insert(fornecedores).values({
           nome: nome.trim(),
-          contatoNome: contatoNome.trim() || undefined,
-          telefone: telefone.trim() || undefined,
-          documento: documento.trim() || undefined,
-          chavePix: chavePix.trim() || undefined,
-          createdAt: nowISO(),
-          updatedAt: nowISO(),
+          contatoNome: contatoNome.trim() || null,
+          telefone: telefone.trim() || null,
+          documento: documento.trim() || null,
+          chavePix: chavePix.trim() || null,
+          createdAt: agora,
+          updatedAt: agora,
         });
-        Alert.alert('Sucesso', 'Fornecedor cadastrado!');
+
+        Alert.alert('Sucesso', 'Fornecedor cadastrado com sucesso!');
       }
 
       setModalAberto(false);
@@ -162,67 +164,58 @@ export default function FornecedoresScreen() {
     }
   };
 
-  const confirmarExclusao = (item: Fornecedor) => {
-    Alert.alert(
-      'Excluir Fornecedor',
-      `Deseja remover "${item.nome}"?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await db
-                .update(fornecedores)
-                .set({ deletedAt: nowISO(), updatedAt: nowISO() })
-                .where(eq(fornecedores.id, item.id));
-              carregarFornecedores();
-            } catch (err: any) {
-              Alert.alert('Erro ao excluir', err.message ?? String(err));
-            }
-          },
+  const confirmarExclusao = (forn: Fornecedor) => {
+    Alert.alert('Excluir Fornecedor', `Deseja remover "${forn.nome}"?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Excluir',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await db
+              .update(fornecedores)
+              .set({ deletedAt: nowISO() })
+              .where(eq(fornecedores.id, forn.id));
+            carregarFornecedores();
+          } catch (err: any) {
+            Alert.alert('Erro ao excluir', err.message ?? String(err));
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.background,
-          paddingTop: Math.max(insets.top, 16),
-          paddingBottom: Math.max(insets.bottom, 16),
-        },
-      ]}>
+    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset + 4 }]}>
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <TouchableOpacity
           style={[styles.backBtn, { backgroundColor: colors.backgroundElement }]}
+          activeOpacity={0.7}
           onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        >
           <ArrowLeft size={20} color={colors.text} />
         </TouchableOpacity>
 
         <View style={styles.headerTitleBox}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Fornecedores</Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            {lista.length} {lista.length === 1 ? 'fornecedor cadastrado' : 'fornecedores cadastrados'}
+            {lista.length} {lista.length === 1 ? 'fornecedor' : 'fornecedores'}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.addBtn, { backgroundColor: colors.primary }]}
-          onPress={abrirModalNovo}>
-          <Plus size={18} color="#FFF" />
-          <Text style={styles.addBtnText}>Novo</Text>
+          style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
+          activeOpacity={0.75}
+          onPress={abrirModalNovo}
+        >
+          <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
+          <Text style={styles.newBtnText}>Novo</Text>
         </TouchableOpacity>
       </View>
 
       {/* Busca */}
-      <View style={styles.searchSection}>
+      <View style={styles.searchContainer}>
         <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Search size={18} color={colors.textSecondary} />
           <TextInput
@@ -231,214 +224,171 @@ export default function FornecedoresScreen() {
             placeholderTextColor={colors.textSecondary}
             value={busca}
             onChangeText={setBusca}
-            clearButtonMode="while-editing"
           />
         </View>
       </View>
 
-      {/* Lista */}
+      {/* Lista / Empty State */}
       {loading ? (
-        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        <LoadingState message="Carregando fornecedores..." />
       ) : lista.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Truck size={48} color={colors.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            {busca ? 'Nenhum fornecedor encontrado' : 'Nenhum fornecedor cadastrado'}
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            Cadastre os distribuidores e representantes que fornecem suas mercadorias.
-          </Text>
-          {!busca && (
-            <TouchableOpacity
-              style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
-              onPress={abrirModalNovo}>
-              <Plus size={16} color="#FFF" />
-              <Text style={styles.emptyBtnText}>Cadastrar Primeiro Fornecedor</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+        <EmptyState
+          icon={<Truck size={36} color={colors.primary} />}
+          title="Nenhum fornecedor cadastrado"
+          description="Cadastre parceiros e fornecedores para compras e pagamento de faturas."
+          actionTitle="Cadastrar Fornecedor"
+          actionIcon={<Plus size={18} color="#FFFFFF" strokeWidth={2.2} />}
+          onAction={abrirModalNovo}
+        />
       ) : (
         <FlatList
           data={lista}
           keyExtractor={(item) => String(item.id)}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={colors.primary}
+            />
           }
           contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
-            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.card, borderColor: colors.border },
+                Shadows.card,
+              ]}
+            >
               <View style={styles.cardTop}>
-                <View style={styles.cardMain}>
-                  <Text style={[styles.cardName, { color: colors.text }]} numberOfLines={1}>
+                <View style={[styles.iconCircle, { backgroundColor: '#FEF3C7' }]}>
+                  <Truck size={20} color="#D97706" strokeWidth={2} />
+                </View>
+
+                <View style={styles.cardInfo}>
+                  <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
                     {item.nome}
                   </Text>
-                  {item.contatoNome && (
+                  {item.contatoNome ? (
                     <View style={styles.contactRow}>
                       <User size={12} color={colors.textSecondary} />
                       <Text style={[styles.contactText, { color: colors.textSecondary }]}>
-                        Contato: {item.contatoNome}
+                        {item.contatoNome}
                       </Text>
                     </View>
-                  )}
+                  ) : null}
+                  {item.documento ? (
+                    <Text style={[styles.docText, { color: colors.textSecondary }]}>
+                      {formatDocument(item.documento)}
+                    </Text>
+                  ) : null}
                 </View>
 
                 <View style={styles.cardActions}>
                   <TouchableOpacity
-                    style={styles.actionBtn}
+                    style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
+                    activeOpacity={0.7}
                     onPress={() => abrirModalEditar(item)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  >
                     <Edit2 size={16} color={colors.primary} />
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={styles.actionBtn}
+                    style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
+                    activeOpacity={0.7}
                     onPress={() => confirmarExclusao(item)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  >
                     <Trash2 size={16} color={colors.danger} />
                   </TouchableOpacity>
                 </View>
               </View>
 
-              <View style={[styles.detailsRow, { borderTopColor: colors.border }]}>
-                {item.documento && (
-                  <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                    CNPJ: {formatDocument(item.documento)}
-                  </Text>
-                )}
+              {(item.telefone || item.chavePix) && (
+                <>
+                  <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                  <View style={styles.cardBottom}>
+                    {item.telefone ? (
+                      <View style={styles.bottomItem}>
+                        <Phone size={13} color={colors.primary} />
+                        <Text style={[styles.bottomText, { color: colors.text }]}>
+                          {formatPhone(item.telefone)}
+                        </Text>
+                      </View>
+                    ) : null}
 
-                {item.telefone && (
-                  <View style={styles.detailBox}>
-                    <Phone size={13} color={colors.textSecondary} />
-                    <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                      {formatPhone(item.telefone)}
-                    </Text>
+                    {item.chavePix ? (
+                      <View style={styles.bottomItem}>
+                        <QrCode size={13} color="#16A34A" />
+                        <Text style={[styles.bottomText, { color: colors.text }]} numberOfLines={1}>
+                          Pix: {item.chavePix}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
-                )}
-
-                {item.chavePix && (
-                  <View style={styles.detailBox}>
-                    <QrCode size={13} color={colors.textSecondary} />
-                    <Text style={[styles.detailText, { color: colors.textSecondary }]}>
-                      Pix: {item.chavePix}
-                    </Text>
-                  </View>
-                )}
-              </View>
+                </>
+              )}
             </View>
           )}
         />
       )}
 
-      {/* Modal */}
-      <Modal
-        animationType="slide"
-        transparent={true}
+      {/* Modal Criar/Editar com AppModal para respeitar os botões do Android */}
+      <AppModal
         visible={modalAberto}
-        onRequestClose={() => setModalAberto(false)}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setModalAberto(false)}
+        onClose={() => setModalAberto(false)}
+        title={editando ? 'Editar Fornecedor' : 'Novo Fornecedor'}
+        subtitle="Dados cadastrais e chave de pagamento"
+      >
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Razão Social / Nome Fantasia *</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: Distribuidora Central Ltda"
+          placeholderTextColor={colors.textSecondary}
+          value={nome}
+          onChangeText={setNome}
+        />
+
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome do Contato / Vendedor</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: Carlos Representante"
+          placeholderTextColor={colors.textSecondary}
+          value={contatoNome}
+          onChangeText={setContatoNome}
+        />
+
+        <DocumentInput
+          label="CNPJ ou CPF do Fornecedor"
+          value={documento}
+          onChangeDocument={(limpo) => setDocumento(limpo)}
+        />
+
+        <PhoneInput
+          label="Telefone / WhatsApp"
+          value={telefone}
+          onChangePhone={(limpo) => setTelefone(limpo)}
+        />
+
+        <Text style={[styles.fieldLabel, { color: colors.text }]}>Chave Pix para Pagamento</Text>
+        <TextInput
+          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+          placeholder="Ex: financeiro@distribuidora.com.br"
+          placeholderTextColor={colors.textSecondary}
+          value={chavePix}
+          onChangeText={setChavePix}
+        />
+
+        <View style={styles.modalActions}>
+          <AppButton
+            title={editando ? 'Atualizar Fornecedor' : 'Cadastrar Fornecedor'}
+            onPress={salvarFornecedor}
+            loading={salvando}
+            variant="primary"
+            size="lg"
           />
-
-          <View style={[styles.modalSheet, { backgroundColor: colors.card }]}>
-            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>
-                {editando ? 'Editar Fornecedor' : 'Novo Fornecedor'}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setModalAberto(false)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <X size={22} color={colors.textSecondary} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              style={styles.modalScroll}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}>
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                Razão Social ou Nome Fantasia *
-              </Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="Ex: Distribuidora Nacional de Bebidas Ltda"
-                placeholderTextColor={colors.textSecondary}
-                value={nome}
-                onChangeText={setNome}
-                returnKeyType="next"
-              />
-
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome do Representante / Contato</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="Ex: Carlos Representações"
-                placeholderTextColor={colors.textSecondary}
-                value={contatoNome}
-                onChangeText={setContatoNome}
-                returnKeyType="next"
-              />
-
-              <View style={styles.twoInputsRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>CNPJ ou CPF</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                    placeholder="00.000.000/0000-00"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="numeric"
-                    value={documento}
-                    onChangeText={setDocumento}
-                    returnKeyType="next"
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.fieldLabel, { color: colors.text }]}>Telefone / WhatsApp</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                    placeholder="(00) 00000-0000"
-                    placeholderTextColor={colors.textSecondary}
-                    keyboardType="phone-pad"
-                    value={telefone}
-                    onChangeText={setTelefone}
-                    returnKeyType="next"
-                  />
-                </View>
-              </View>
-
-              <Text style={[styles.fieldLabel, { color: colors.text }]}>Chave PIX para Pagamento</Text>
-              <TextInput
-                style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-                placeholder="CNPJ, E-mail, Celular ou Chave Aleatória"
-                placeholderTextColor={colors.textSecondary}
-                value={chavePix}
-                onChangeText={setChavePix}
-                returnKeyType="done"
-              />
-
-              <TouchableOpacity
-                style={[styles.submitBtn, { backgroundColor: colors.primary }]}
-                disabled={salvando}
-                onPress={salvarFornecedor}>
-                {salvando ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <>
-                    <CheckCircle2 size={18} color="#FFF" />
-                    <Text style={styles.submitBtnText}>
-                      {editando ? 'Atualizar Fornecedor' : 'Salvar Fornecedor'}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        </View>
+      </AppModal>
     </View>
   );
 }
@@ -451,52 +401,53 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   backBtn: {
     width: 38,
     height: 38,
-    borderRadius: 19,
-    justifyContent: 'center',
+    borderRadius: 12,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
   headerTitleBox: {
     flex: 1,
+    marginLeft: 12,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: '800',
+    letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 12,
     marginTop: 1,
   },
-  addBtn: {
+  newBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-    gap: 4,
+    height: 38,
+    borderRadius: 12,
+    gap: 6,
   },
-  addBtnText: {
-    color: '#FFF',
-    fontSize: 13,
+  newBtnText: {
+    color: '#FFFFFF',
     fontWeight: '700',
+    fontSize: 13,
   },
-  searchSection: {
+  searchContainer: {
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 44,
-    borderRadius: 12,
     borderWidth: 1,
+    borderRadius: 12,
     paddingHorizontal: 12,
+    height: 44,
     gap: 8,
   },
   searchInput: {
@@ -505,116 +456,76 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 24,
-    gap: 10,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 32,
+    paddingBottom: 32,
     gap: 12,
   },
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  emptyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    marginTop: 8,
-    gap: 6,
-  },
-  emptyBtnText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
   card: {
-    padding: 14,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
+    padding: 14,
   },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    justifyContent: 'space-between',
   },
-  cardMain: {
+  iconCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardInfo: {
     flex: 1,
-    marginRight: 12,
+    marginLeft: 12,
+    paddingRight: 6,
   },
-  cardName: {
+  cardTitle: {
     fontSize: 15,
     fontWeight: '700',
   },
   contactRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
     gap: 4,
+    marginTop: 3,
   },
   contactText: {
     fontSize: 12,
   },
+  docText: {
+    fontSize: 12,
+    marginTop: 2,
+  },
   cardActions: {
     flexDirection: 'row',
+    gap: 8,
+  },
+  iconActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 10,
+  },
+  cardBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    flexWrap: 'wrap',
+  },
+  bottomItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
   },
-  actionBtn: {
-    padding: 6,
-  },
-  detailsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    paddingTop: 10,
-    marginTop: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  detailText: {
+  bottomText: {
     fontSize: 12,
-  },
-  detailBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '90%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  modalScroll: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
+    fontWeight: '600',
   },
   fieldLabel: {
     fontSize: 13,
@@ -622,29 +533,14 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: {
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    marginBottom: 12,
-  },
-  twoInputsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
+    borderWidth: 1.2,
     borderRadius: 12,
-    marginBottom: 16,
-    gap: 6,
-  },
-  submitBtnText: {
-    color: '#FFF',
+    height: 48,
+    paddingHorizontal: 14,
     fontSize: 15,
-    fontWeight: '700',
+    marginBottom: 14,
+  },
+  modalActions: {
+    marginTop: 4,
   },
 });

@@ -16,7 +16,7 @@ import {
   Truck,
   ShieldCheck,
   ChevronRight,
-  Lock,
+  Database,
 } from 'lucide-react-native';
 import { useDatabase } from '@/database';
 import { ClienteRepository } from '@/repositories/cliente.repository';
@@ -24,14 +24,15 @@ import { CategoriaRepository } from '@/repositories/categoria.repository';
 import { MeioPagamentoRepository } from '@/repositories/meio-pagamento.repository';
 import { fornecedores } from '@/database/schema';
 import { isNull } from 'drizzle-orm';
-import { Logo } from '@/components/brand/Logo';
-import { Colors } from '@/constants/theme';
+import { Colors, Shadows } from '@/constants/theme';
+import { useAppSafeArea } from '@/hooks/use-app-safe-area';
 
 export default function GestaoHubScreen() {
   const db = useDatabase();
   const router = useRouter();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { topInset } = useAppSafeArea();
 
   const [totalClientes, setTotalClientes] = useState(0);
   const [totalCategorias, setTotalCategorias] = useState(0);
@@ -66,47 +67,49 @@ export default function GestaoHubScreen() {
     }, [carregarTotais])
   );
 
-  const verificarSeguranca = () => {
+  const mostrarInfoSeguranca = () => {
     Alert.alert(
-      'Banco de Dados Protegido',
-      'O Micro ERP utiliza SQLite cifrado com SQLCipher AES-256 bits. Seus dados cadastrais, movimentações de caixa e clientes estão protegidos localmente sem envio a servidores externos.',
-      [{ text: 'OK' }]
+      'Armazenamento Seguro',
+      'Todos os seus cadastros, vendas e extratos de caixa são armazenados de forma segura e privada, direto na memória do seu celular. O aplicativo funciona 100% offline.',
+      [{ text: 'Entendido' }]
     );
   };
 
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.scrollContent}
-      showsVerticalScrollIndicator={false}>
-      {/* Banner / Header da Marca */}
-      <View style={[styles.brandCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.brandRow}>
-          <Logo variant="horizontal" mode={scheme === 'dark' ? 'dark' : 'light'} height={30} />
-          <View style={[styles.offlineBadge, { backgroundColor: '#DCFCE7' }]}>
-            <ShieldCheck size={13} color="#16A34A" />
-            <Text style={styles.offlineBadgeText}>100% Offline</Text>
-          </View>
-        </View>
-        <Text style={[styles.brandSubtitle, { color: colors.textSecondary }]}>
-          Gestão comercial completa para seu balcão com privacidade e dados criptografados.
+      contentContainerStyle={[styles.scrollContent, { paddingTop: topInset + 8 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Título da tela sem redundância de logo */}
+      <View style={styles.header}>
+        <Text style={[styles.screenTitle, { color: colors.text }]}>Mais Opções</Text>
+        <Text style={[styles.screenSubtitle, { color: colors.textSecondary }]}>
+          Cadastros e preferências do estabelecimento
         </Text>
       </View>
 
-      {/* Seção 1: Cadastros Principais */}
-      <Text style={[styles.sectionTitle, { color: colors.text }]}>Cadastros Principais</Text>
-      <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      {/* Seção 1: Cadastros do Negócio */}
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>Cadastros</Text>
+      <View
+        style={[
+          styles.groupCard,
+          { backgroundColor: colors.card, borderColor: colors.border },
+          Shadows.card,
+        ]}
+      >
         <TouchableOpacity
           style={styles.navRow}
           activeOpacity={0.7}
-          onPress={() => router.push('/clientes')}>
-          <View style={[styles.iconCircle, { backgroundColor: '#E0F2FE' }]}>
-            <Users size={20} color="#0284C7" />
+          onPress={() => router.push('/clientes')}
+        >
+          <View style={[styles.navIconBox, { backgroundColor: '#E0F2FE' }]}>
+            <Users size={20} color="#0284C7" strokeWidth={2} />
           </View>
           <View style={styles.navInfo}>
             <Text style={[styles.navTitle, { color: colors.text }]}>Clientes</Text>
-            <Text style={[styles.navSubtitle, { color: colors.textSecondary }]}>
-              {totalClientes} {totalClientes === 1 ? 'cliente' : 'clientes'} • CRM, fiado e LGPD
+            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+              {totalClientes} {totalClientes === 1 ? 'cliente' : 'clientes'} · CRM e fiado
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textSecondary} />
@@ -117,14 +120,15 @@ export default function GestaoHubScreen() {
         <TouchableOpacity
           style={styles.navRow}
           activeOpacity={0.7}
-          onPress={() => router.push('/categorias')}>
-          <View style={[styles.iconCircle, { backgroundColor: '#DCFCE7' }]}>
-            <Tag size={20} color="#16A34A" />
+          onPress={() => router.push('/categorias')}
+        >
+          <View style={[styles.navIconBox, { backgroundColor: '#DCFCE7' }]}>
+            <Tag size={20} color="#16A34A" strokeWidth={2} />
           </View>
           <View style={styles.navInfo}>
             <Text style={[styles.navTitle, { color: colors.text }]}>Categorias</Text>
-            <Text style={[styles.navSubtitle, { color: colors.textSecondary }]}>
-              {totalCategorias} {totalCategorias === 1 ? 'categoria' : 'categorias'} • Produtos, serviços e despesas
+            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+              {totalCategorias} {totalCategorias === 1 ? 'categoria' : 'categorias'} cadastradas
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textSecondary} />
@@ -135,62 +139,77 @@ export default function GestaoHubScreen() {
         <TouchableOpacity
           style={styles.navRow}
           activeOpacity={0.7}
-          onPress={() => router.push('/fornecedores')}>
-          <View style={[styles.iconCircle, { backgroundColor: '#FEF3C7' }]}>
-            <Truck size={20} color="#D97706" />
+          onPress={() => router.push('/fornecedores')}
+        >
+          <View style={[styles.navIconBox, { backgroundColor: '#FEF3C7' }]}>
+            <Truck size={20} color="#D97706" strokeWidth={2} />
           </View>
           <View style={styles.navInfo}>
             <Text style={[styles.navTitle, { color: colors.text }]}>Fornecedores</Text>
-            <Text style={[styles.navSubtitle, { color: colors.textSecondary }]}>
-              {totalFornecedores} {totalFornecedores === 1 ? 'fornecedor' : 'fornecedores'} • Representantes e compras
+            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+              {totalFornecedores} {totalFornecedores === 1 ? 'fornecedor' : 'fornecedores'} para compras
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
-      {/* Seção 2: Financeiro & Configurações */}
-      <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 20 }]}>
-        Regras & Meios de Pagamento
-      </Text>
-      <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      {/* Seção 2: Pagamentos & Taxas */}
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>Vendas & Financeiro</Text>
+      <View
+        style={[
+          styles.groupCard,
+          { backgroundColor: colors.card, borderColor: colors.border },
+          Shadows.card,
+        ]}
+      >
         <TouchableOpacity
           style={styles.navRow}
           activeOpacity={0.7}
-          onPress={() => router.push('/pagamentos')}>
-          <View style={[styles.iconCircle, { backgroundColor: '#F3E8FF' }]}>
-            <CreditCard size={20} color="#9333EA" />
+          onPress={() => router.push('/pagamentos')}
+        >
+          <View style={[styles.navIconBox, { backgroundColor: '#F3E8FF' }]}>
+            <CreditCard size={20} color="#9333EA" strokeWidth={2} />
           </View>
           <View style={styles.navInfo}>
             <Text style={[styles.navTitle, { color: colors.text }]}>Formas de Pagamento</Text>
-            <Text style={[styles.navSubtitle, { color: colors.textSecondary }]}>
-              {totalPagamentos} formas cadastradas • Taxas da maquininha e liquidação
+            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+              {totalPagamentos} formas configuradas · Taxas de maquininha
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textSecondary} />
         </TouchableOpacity>
       </View>
 
-      {/* Seção 3: Segurança */}
-      <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 20 }]}>
-        Segurança & Armazenamento
-      </Text>
-      <View style={[styles.groupCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <TouchableOpacity
-          style={styles.navRow}
-          activeOpacity={0.7}
-          onPress={verificarSeguranca}>
-          <View style={[styles.iconCircle, { backgroundColor: '#F0FDF4' }]}>
-            <Lock size={20} color="#15803D" />
+      {/* Seção 3: Armazenamento e Privacidade */}
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>Privacidade & Dados</Text>
+      <View
+        style={[
+          styles.groupCard,
+          { backgroundColor: colors.card, borderColor: colors.border },
+          Shadows.card,
+        ]}
+      >
+        <TouchableOpacity style={styles.navRow} activeOpacity={0.7} onPress={mostrarInfoSeguranca}>
+          <View style={[styles.navIconBox, { backgroundColor: '#E0F2FE' }]}>
+            <ShieldCheck size={20} color={colors.primary} strokeWidth={2} />
           </View>
           <View style={styles.navInfo}>
-            <Text style={[styles.navTitle, { color: colors.text }]}>Criptografia SQLCipher</Text>
-            <Text style={[styles.navSubtitle, { color: colors.textSecondary }]}>
-              AES-256 bits ativo • Chave segura no SecureStore
+            <Text style={[styles.navTitle, { color: colors.text }]}>Segurança dos Dados</Text>
+            <Text style={[styles.navDesc, { color: colors.textSecondary }]}>
+              Armazenado com proteção local no dispositivo
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textSecondary} />
         </TouchableOpacity>
+      </View>
+
+      {/* Rodapé sutil */}
+      <View style={styles.footer}>
+        <Database size={16} color={colors.textSecondary} />
+        <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+          Seus dados estão protegidos e salvos exclusivamente neste aparelho.
+        </Text>
       </View>
     </ScrollView>
   );
@@ -201,48 +220,34 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 32,
+    paddingHorizontal: 16,
+    paddingBottom: 40,
   },
-  brandCard: {
-    padding: 18,
-    borderRadius: 16,
-    borderWidth: 1,
+  header: {
     marginBottom: 20,
   },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  brandSubtitle: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  offlineBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    gap: 4,
-  },
-  offlineBadgeText: {
-    color: '#16A34A',
-    fontSize: 11,
+  screenTitle: {
+    fontSize: 24,
     fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  screenSubtitle: {
+    fontSize: 13,
+    marginTop: 3,
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    marginBottom: 10,
-    marginLeft: 4,
+    fontSize: 14,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+    marginTop: 12,
   },
   groupCard: {
     borderRadius: 16,
     borderWidth: 1,
     overflow: 'hidden',
+    marginBottom: 16,
   },
   navRow: {
     flexDirection: 'row',
@@ -250,28 +255,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    justifyContent: 'center',
+  navIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
-    marginRight: 14,
+    justifyContent: 'center',
   },
   navInfo: {
     flex: 1,
-    marginRight: 8,
+    marginLeft: 14,
+    paddingRight: 8,
   },
   navTitle: {
     fontSize: 15,
     fontWeight: '700',
   },
-  navSubtitle: {
+  navDesc: {
     fontSize: 12,
     marginTop: 2,
   },
   rowDivider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 72,
+    marginLeft: 68,
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 18,
+    paddingHorizontal: 20,
+  },
+  footerText: {
+    fontSize: 12,
+    textAlign: 'center',
+    flexShrink: 1,
   },
 });

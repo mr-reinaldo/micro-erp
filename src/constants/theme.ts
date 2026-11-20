@@ -82,3 +82,39 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+export const Shadows = {
+  card: Platform.select({
+    android: {
+      elevation: 2,
+    },
+    default: {
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 6,
+    },
+  }),
+  modal: Platform.select({
+    android: {
+      elevation: 16,
+    },
+    default: {
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: -4 },
+      shadowOpacity: 0.16,
+      shadowRadius: 16,
+    },
+  }),
+  button: Platform.select({
+    android: {
+      elevation: 2,
+    },
+    default: {
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.08,
+      shadowRadius: 4,
+    },
+  }),
+};
