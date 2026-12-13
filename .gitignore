@@ -1,59 +1,89 @@
-# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
-
-# dependencies
+# Dependências
 node_modules/
+.pnp
+.pnp.*
 
-# Expo
+# Expo, Metro e Web
 .expo/
+.expo-shared/
 dist/
 web-build/
 expo-env.d.ts
+.metro-health-check*
 
-# Native & Signing Secrets
+# Pastas nativas geradas (CNG) e binários de release
+/ios
+/android
 .kotlin/
-*.orig.*
+dist-builds/
+release-assets/
+*.apk
+*.aab
+*.apks
+*.ipa
+*.hprof
+
+# Chaves, certificados e segredos de assinatura / serviços
 *.jks
 *.keystore
 *.p8
 *.p12
 *.key
-*.mobileprovision
 *.pem
+*.crt
+*.cer
+*.der
+*.csr
+*.mobileprovision
+*.orig.*
 keystore.properties
 local.properties
+credentials.json
 google-services.json
 GoogleService-Info.plist
 service-account*.json
-credentials.json
+*firebase-adminsdk*.json
+.eas/
 
-# Metro
-.metro-health-check*
-
-# debug
-npm-debug.*
-yarn-debug.*
-yarn-error.*
-
-# macOS
-.DS_Store
-
-# local env files
+# Variáveis de ambiente locais
 .env
 .env.*
 !.env.example
 
-# typescript
+# Bancos locais e arquivos exportados com dados reais de negócio
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+Backup_MicroERP_*.json
+Portabilidade_LGPD_*.json
+Relatorio_Vendas_*.csv
+Livro_Caixa_*.csv
+Estoque_Catalogo_*.csv
+
+# TypeScript, testes e logs
 *.tsbuildinfo
+coverage/
+*.lcov
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
 
-example
-
-# generated native folders
-/ios
-/android
-
-# release binaries & docs scratch
-*.apk
-*.aab
-*.ipa
+# Sistema operacional, IDEs e rascunhos locais
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
 docs/
-dist-builds/
+tmp/
+temp/
+example/
