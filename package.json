@@ -1,6 +1,28 @@
 {
   "name": "micro-erp",
   "version": "1.0.0",
+  "description": "Livro de registros comercial e financeiro 100% offline para MEI e pequenos negócios, com SQLCipher AES-256, Drizzle ORM e Expo.",
+  "license": "MIT",
+  "homepage": "https://mr-reinaldo.github.io/micro-erp/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mr-reinaldo/micro-erp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/mr-reinaldo/micro-erp/issues"
+  },
+  "keywords": [
+    "expo",
+    "react-native",
+    "micro-erp",
+    "mei",
+    "offline-first",
+    "sqlcipher",
+    "sqlite",
+    "drizzle-orm",
+    "lgpd",
+    "brazil"
+  ],
   "main": "expo-router/entry",
   "packageManager": "bun@1.4.4",
   "dependencies": {
@@ -55,7 +77,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "typecheck": "tsc --noEmit"
   },
   "private": true
 }

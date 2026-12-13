@@ -9,14 +9,22 @@ dist/
 web-build/
 expo-env.d.ts
 
-# Native
+# Native & Signing Secrets
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+*.pem
+keystore.properties
+local.properties
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+credentials.json
 
 # Metro
 .metro-health-check*
@@ -28,10 +36,11 @@ yarn-error.*
 
 # macOS
 .DS_Store
-*.pem
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -42,5 +51,9 @@ example
 /ios
 /android
 
+# release binaries & docs scratch
+*.apk
+*.aab
+*.ipa
 docs/
 dist-builds/

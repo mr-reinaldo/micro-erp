@@ -1,0 +1,23 @@
+name: Sugerir Melhoria
+description: Proponha uma funcionalidade ou ajuste de usabilidade compatível com o escopo offline do Micro ERP
+title: "[Sugestão]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Lembrete: o Micro ERP é um **livro de registros 100% offline** (não processa pagamentos nem emite notas fiscais).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema do dia a dia do MEI isso resolve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Solução sugerida
+    validations:
+      required: true

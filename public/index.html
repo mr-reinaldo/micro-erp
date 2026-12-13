@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Micro ERP — Livro de Registros Offline e Open-Source para MEI</title>
+  <meta name="description" content="Livro de registros comercial e financeiro 100% offline, criptografado com SQLCipher AES-256 e sem mensalidade para MEI e pequenos negócios." />
+  <style>
+    :root {
+      --bg: #F4F7F7;
+      --surface: #FFFFFF;
+      --surface-soft: #E3F1F2;
+      --border: #DAE5E7;
+      --primary: #0F6B73;
+      --primary-deep: #06252B;
+      --accent: #FF7043;
+      --text: #0B1B1E;
+      --text-secondary: #4A5D61;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1115;
+        --surface: #131C22;
+        --surface-soft: #112F33;
+        --border: #23323B;
+        --primary: #2DD4BF;
+        --primary-deep: #0F2A30;
+        --accent: #FB923C;
+        --text: #F8FAFC;
+        --text-secondary: #94A3B8;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 20px 16px 56px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding: 8px 4px;
+    }
+
+    .brand {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--primary);
+      text-decoration: none;
+      letter-spacing: -0.3px;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+    }
+
+    .nav-links a:hover {
+      color: var(--primary);
+      text-decoration: underline;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #06252B 0%, #0A4650 100%);
+      color: #FFFFFF;
+      padding: 36px 28px;
+      border-radius: 22px;
+      margin-bottom: 22px;
+      box-shadow: 0 12px 30px rgba(6, 37, 43, 0.16);
+    }
+
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .pill {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+
+    h1 {
+      font-size: clamp(26px, 4vw, 36px);
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.6px;
+      margin-bottom: 12px;
+    }
+
+    .hero p {
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 16px;
+      max-width: 720px;
+      margin-bottom: 22px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .btn-primary {
+      background-color: #FF7043;
+      color: #FFFFFF;
+    }
+
+    .btn-secondary {
+      background-color: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #FFFFFF;
+    }
+
+    .notice {
+      background-color: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-bottom: 24px;
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    .notice strong {
+      color: var(--text);
+    }
+
+    .section-title {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 14px;
+      letter-spacing: -0.3px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .card h3 {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+
+    .card p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .security-box {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 26px;
+    }
+
+    .security-box h2 {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 10px;
+    }
+
+    .security-box ul {
+      padding-left: 20px;
+      color: var(--text-secondary);
+      font-size: 14.5px;
+    }
+
+    .security-box li + li {
+      margin-top: 6px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    footer a {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <nav aria-label="Navegação principal">
+      <a class="brand" href="./index.html">Micro ERP · Tinta &amp; Brasa</a>
+      <div class="nav-links">
+        <a href="./politica-privacidade.html">Privacidade &amp; LGPD</a>
+        <a href="./termos-de-uso.html">Termos de Uso</a>
+        <a href="https://github.com/mr-reinaldo/micro-erp">GitHub</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <div class="pills">
+        <span class="pill">Open Source · Licença MIT</span>
+        <span class="pill">SQLCipher AES-256</span>
+        <span class="pill">100% Offline · Zero Nuvem</span>
+        <span class="pill">LGPD By Design</span>
+      </div>
+      <h1>Seu livro de registros comercial e financeiro no celular, sem mensalidade.</h1>
+      <p>
+        Controle vendas no balcão, estoque com Kardex, ordens de serviço, fiado, contas a pagar e resumo para a Declaração Anual do MEI diretamente no seu aparelho — sem depender de internet nem enviar dados para servidores externos.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/mr-reinaldo/micro-erp/releases/latest">
+          Baixar APK Android (Releases)
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/mr-reinaldo/micro-erp">
+          Código-Fonte no GitHub
+        </a>
+      </div>
+    </section>
+
+    <aside class="notice">
+      <strong>Escopo e Aviso Legal:</strong> O Micro ERP é um aplicativo auxiliar particular de controle interno. Ele <strong>não processa pagamentos</strong>, não se conecta a bancos ou maquininhas, não emite nota fiscal (NF-e/NFC-e) e <strong>não substitui um contador</strong> nem a transmissão oficial da DASN-SIMEI.
+    </aside>
+
+    <h2 class="section-title">Funcionalidades Principais</h2>
+    <section class="grid">
+      <article class="card">
+        <h3>Vender (PDV) &amp; Troco</h3>
+        <p>Leitor de código de barras pela câmera, cálculo de troco na hora, desconto de taxa da maquininha, estorno atômico e comprovante em PDF.</p>
+      </article>
+      <article class="card">
+        <h3>Estoque &amp; Kardex</h3>
+        <p>Alerta de estoque mínimo, registro de compra com atualização de custo e histórico completo de entradas e saídas por produto.</p>
+      </article>
+      <article class="card">
+        <h3>Livro-Caixa &amp; Contas</h3>
+        <p>Acompanhamento de entradas e saídas em centavos inteiros (sem erro de arredondamento), contas a pagar recorrentes e caderneta de fiado.</p>
+      </article>
+      <article class="card">
+        <h3>Ordens de Serviço</h3>
+        <p>Fluxo completo de orçamento, execução e conclusão com peças, mão de obra e PDF pronto para enviar ao cliente.</p>
+      </article>
+      <article class="card">
+        <h3>Resumo Anual do MEI</h3>
+        <p>Consolidação por comércio e serviços mês a mês com barra do teto anual e relatório em PDF para auxiliar na conferência da DASN-SIMEI.</p>
+      </article>
+      <article class="card">
+        <h3>Backup Soberano SHA-256</h3>
+        <p>Exportação e restauração atômica das 14 tabelas do banco em arquivo JSON assinado com hash SHA-256, além de planilhas CSV.</p>
+      </article>
+    </section>
+
+    <section class="security-box">
+      <h2>Arquitetura de Segurança e Privacidade Zero-Knowledge</h2>
+      <ul>
+        <li><strong>Criptografia em repouso:</strong> banco SQLite cifrado com SQLCipher (AES-256) e chave de 256 bits isolada no Android Keystore / Apple Keychain.</li>
+        <li><strong>Sem Auto Backup órfão:</strong> <code>android:allowBackup="false"</code> evita cópias automáticas desprotegidas fora do controle do hardware.</li>
+        <li><strong>Proteção local de sessão:</strong> desbloqueio opcional por biometria/PIN e bloqueio contra captura de tela (<code>FLAG_SECURE</code>).</li>
+        <li><strong>Ferramentas LGPD nativas:</strong> consentimento do cliente, ficha JSON de portabilidade, anonimização irreversível (Art. 18) e trilha de auditoria local.</li>
+        <li><strong>Zero rastreadores:</strong> esta página estática e o aplicativo não utilizam cookies de rastreamento, anúncios ou SDKs de telemetria.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <div>
+        Micro ERP · Distribuído gratuitamente sob <a href="https://github.com/mr-reinaldo/micro-erp/blob/main/LICENSE">Licença MIT</a> ("no estado em que se encontra").
+      </div>
+      <div>
+        <a href="./politica-privacidade.html">Política de Privacidade</a> ·
+        <a href="./termos-de-uso.html">Termos de Uso</a> ·
+        <a href="https://github.com/mr-reinaldo/micro-erp/security/policy">Segurança</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

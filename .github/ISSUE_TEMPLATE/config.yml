@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar Vulnerabilidade de Segurança (Privado)
+    url: https://github.com/mr-reinaldo/micro-erp/security/advisories/new
+    about: Nunca exponha falhas de segurança ou dados reais em Issues públicas. Use o canal privado.
+  - name: Política de Privacidade e Termos de Uso
+    url: https://mr-reinaldo.github.io/micro-erp/
+    about: Consulte a documentação pública oficial sobre LGPD, criptografia local e isenções.

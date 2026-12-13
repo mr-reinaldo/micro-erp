@@ -1,0 +1,58 @@
+name: CI & Secret Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Varredura de Segredos (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout completo do histórico
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verificar vazamentos de chaves e tokens
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  verify:
+    name: TypeScript, Lint e Testes (Bun)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Instalar dependências congeladas
+        run: bun install --frozen-lockfile
+
+      - name: Verificar tipos TypeScript
+        run: bunx tsc --noEmit
+
+      - name: Executar ESLint (expo lint)
+        run: bun run lint
+
+      - name: Executar suíte completa de testes
+        run: bun test

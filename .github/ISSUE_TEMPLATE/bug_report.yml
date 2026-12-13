@@ -1,0 +1,44 @@
+name: Relatar Problema (Bug)
+description: Informe uma falha no comportamento, cálculo ou interface do Micro ERP
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **ATENÇÃO (LGPD & Privacidade):** **NUNCA** anexe arquivos reais de backup (`.json`), planilhas (`.csv`), capturas com dados reais de clientes (CPF, telefone, endereço) ou chaves privadas nesta Issue pública. Use apenas dados fictícios para exemplificar.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: O que aconteceu?
+      description: Descreva de forma clara o erro encontrado.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+      description: Informe a sequência de ações no app para reproduzir o problema.
+      placeholder: |
+        1. Abrir a aba Vender (PDV)
+        2. Adicionar um item...
+        3. Tocar em...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportamento esperado
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Versão do App e Dispositivo
+      placeholder: "Ex.: v1.0.0 · Android 14 (APK Release)"
+    validations:
+      required: true

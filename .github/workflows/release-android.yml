@@ -1,0 +1,136 @@
+name: Android Release Build
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version_label:
+        description: "Identificador da versão para os arquivos gerados (ex.: v1.0.0)"
+        required: false
+        default: "manual"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-android:
+    name: Compilar APK arm64-v8a e AAB Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Configurar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Instalar dependências e validar testes antes do build
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun test
+
+      - name: Gerar projeto nativo Android via Expo Prebuild
+        env:
+          CI: "1"
+        run: bunx expo prebuild --platform android --clean
+
+      - name: Configurar assinatura de produção (quando secrets estiverem presentes)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+            node -e '
+              const fs = require("fs");
+              const p = "android/app/build.gradle";
+              let gradle = fs.readFileSync(p, "utf8");
+              if (!gradle.includes("MICRO_ERP_KEYSTORE_PATH")) {
+                gradle = gradle.replace(
+                  /signingConfigs\s*\{\s*debug\s*\{[\s\S]*?\n\s*\}/,
+                  (m) => `${m}\n        release {\n            storeFile file(System.getenv("MICRO_ERP_KEYSTORE_PATH"))\n            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\n            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n        }`
+                );
+                gradle = gradle.replace(
+                  /(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
+                  "$1signingConfig signingConfigs.release"
+                );
+                fs.writeFileSync(p, gradle);
+              }
+            '
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Aviso: Secrets de assinatura não configurados; compilando com assinatura padrão local de release."
+          fi
+
+      - name: Compilar APK arm64-v8a e Bundle Play Store (.aab)
+        env:
+          MICRO_ERP_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+          ./gradlew bundleRelease --no-daemon
+
+      - name: Limpar arquivo temporário de keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"
+
+      - name: Empacotar binários e gerar checksums SHA-256
+        id: pkg
+        run: |
+          LABEL="${{ github.event_name == 'push' && github.ref_name || inputs.version_label }}"
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/release/app-release.apk "release-assets/micro-erp-${LABEL}-arm64-v8a.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "release-assets/micro-erp-${LABEL}-playstore.aab"
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          echo "label=${LABEL}" >> "$GITHUB_OUTPUT"
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Enviar artefatos do Workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: micro-erp-android-${{ steps.pkg.outputs.label }}
+          path: release-assets/*
+          retention-days: 30
+
+      - name: Publicar na GitHub Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.apk
+            release-assets/*.aab
+            release-assets/SHA256SUMS.txt
