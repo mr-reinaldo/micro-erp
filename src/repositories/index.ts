@@ -1,4 +1,6 @@
 export * from './cliente.repository';
+export * from './fornecedor.repository';
+export * from './audit-log.repository';
 export * from './produto.repository';
 export * from './categoria.repository';
 export * from './meio-pagamento.repository';
@@ -7,3 +9,6 @@ export * from './caixa.repository';
 export * from './conta-receber.repository';
 export * from './conta-pagar.repository';
 export * from './venda.repository';
+export * from './servico.repository';
+export * from './ordem-servico.repository';
+export * from './relatorio-mei.repository';

@@ -1,8 +1,14 @@
 import { eq, desc } from 'drizzle-orm';
 import type { Database } from '@/database';
-import { produtos, movimentacoesEstoque, type TIPO_MOVIMENTO } from '@/database/schema';
+import {
+  produtos,
+  movimentacoesEstoque,
+  contasPagar,
+  livroCaixa,
+  type TIPO_MOVIMENTO,
+} from '@/database/schema';
 import type { MovimentacaoEstoque } from '@/database/types';
-import { nowISO } from '@/utils/date';
+import { addDays, nowISO, todayYMD } from '@/utils/date';
 
 export type TipoMovimentoEstoque = (typeof TIPO_MOVIMENTO)[number];
 
@@ -14,6 +20,12 @@ export interface RegistrarMovimentacaoParams {
   registroVendaId?: number;
   fornecedorId?: number;
   custoUnitarioCentavos?: number;
+  atualizarPrecoCustoProduto?: boolean;
+  lancamentoFinanceiro?: {
+    modo: 'NENHUM' | 'CAIXA_AVISTA' | 'CONTA_PAGAR';
+    meioPagamentoId?: number;
+    dataVencimentoYMD?: string;
+  };
 }
 
 export class EstoqueRepository {
@@ -31,6 +43,8 @@ export class EstoqueRepository {
       registroVendaId,
       fornecedorId,
       custoUnitarioCentavos,
+      atualizarPrecoCustoProduto = false,
+      lancamentoFinanceiro,
     } = params;
 
     if (quantidade <= 0) {
@@ -48,6 +62,8 @@ export class EstoqueRepository {
         throw new Error(`Produto #${produtoId} não encontrado.`);
       }
 
+      const agora = nowISO();
+      const custoAplicado = custoUnitarioCentavos ?? produto.precoCustoCentavos;
       const saldoAnterior = produto.estoqueAtual;
       let saldoPosterior = saldoAnterior;
 
@@ -61,15 +77,23 @@ export class EstoqueRepository {
         saldoPosterior = saldoAnterior - quantidade;
       }
 
+      const updateFields: Record<string, unknown> = {
+        updatedAt: agora,
+      };
       if (produto.controlarEstoque) {
-        await tx
-          .update(produtos)
-          .set({
-            estoqueAtual: saldoPosterior,
-            updatedAt: nowISO(),
-          })
-          .where(eq(produtos.id, produtoId));
+        updateFields.estoqueAtual = saldoPosterior;
       }
+      if (atualizarPrecoCustoProduto && custoAplicado >= 0) {
+        updateFields.precoCustoCentavos = custoAplicado;
+      }
+      if (fornecedorId && !produto.fornecedorPadraoId) {
+        updateFields.fornecedorPadraoId = fornecedorId;
+      }
+
+      await tx
+        .update(produtos)
+        .set(updateFields)
+        .where(eq(produtos.id, produtoId));
 
       const [kardex] = await tx
         .insert(movimentacoesEstoque)
@@ -81,28 +105,59 @@ export class EstoqueRepository {
           quantidade,
           saldoAnterior,
           saldoPosterior,
-          custoUnitarioCentavos: custoUnitarioCentavos ?? produto.precoCustoCentavos,
+          custoUnitarioCentavos: custoAplicado,
           motivo: motivo ?? null,
-          dataMovimento: nowISO(),
-          createdAt: nowISO(),
+          dataMovimento: agora,
+          createdAt: agora,
         })
         .returning();
+
+      const valorTotalCompraCentavos = Math.round(quantidade * custoAplicado);
+      if (
+        tipoMovimento === 'ENTRADA_COMPRA' &&
+        lancamentoFinanceiro &&
+        lancamentoFinanceiro.modo !== 'NENHUM' &&
+        valorTotalCompraCentavos > 0
+      ) {
+        const descFinanceira = `Compra estoque: ${quantidade} ${produto.unidadeMedida} de ${produto.nome}`;
+        if (lancamentoFinanceiro.modo === 'CAIXA_AVISTA' && lancamentoFinanceiro.meioPagamentoId) {
+          await tx.insert(livroCaixa).values({
+            tipo: 'SAIDA',
+            origem: 'DESPESA_AVULSA',
+            descricao: descFinanceira,
+            meioPagamentoId: lancamentoFinanceiro.meioPagamentoId,
+            valorBrutoCentavos: valorTotalCompraCentavos,
+            taxaCentavos: 0,
+            valorLiquidoCentavos: valorTotalCompraCentavos,
+            dataLancamento: agora,
+            createdAt: agora,
+            updatedAt: agora,
+          });
+        } else if (lancamentoFinanceiro.modo === 'CONTA_PAGAR') {
+          await tx.insert(contasPagar).values({
+            fornecedorId: fornecedorId ?? produto.fornecedorPadraoId ?? null,
+            descricao: descFinanceira,
+            valorCentavos: valorTotalCompraCentavos,
+            status: 'ABERTO',
+            dataVencimento: lancamentoFinanceiro.dataVencimentoYMD || addDays(todayYMD(), 15),
+            recorrenteMensal: false,
+            observacoes: motivo ?? null,
+            createdAt: agora,
+            updatedAt: agora,
+          });
+        }
+      }
 
       return kardex;
     });
   }
 
   async listarKardex(produtoId?: number, limit = 50): Promise<MovimentacaoEstoque[]> {
-    const query = this.db
+    return this.db
       .select()
       .from(movimentacoesEstoque)
-      .orderBy(desc(movimentacoesEstoque.createdAt))
+      .where(produtoId ? eq(movimentacoesEstoque.produtoId, produtoId) : undefined)
+      .orderBy(desc(movimentacoesEstoque.id))
       .limit(limit);
-
-    if (produtoId) {
-      query.where(eq(movimentacoesEstoque.produtoId, produtoId));
-    }
-
-    return query;
   }
 }

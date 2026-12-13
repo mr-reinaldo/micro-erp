@@ -31,6 +31,12 @@ export function parseBRLToCentavos(valor: string | number | null | undefined): n
     return Math.round(valor * 100);
   }
 
+  const textoLimpo = valor.trim().replace(/[R$\s]/g, '');
+  if (!textoLimpo.includes(',') && /^-?\d+\.\d{1,2}$/.test(textoLimpo)) {
+    const num = parseFloat(textoLimpo);
+    return isNaN(num) ? 0 : Math.round(num * 100);
+  }
+
   // Remove caracteres que não sejam dígitos, sinal negativo ou vírgula/ponto
   const limpo = valor.trim().replace(/[^\d,-]/g, '').replace(',', '.');
   const numero = parseFloat(limpo);

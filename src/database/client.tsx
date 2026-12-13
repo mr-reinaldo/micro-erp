@@ -1,12 +1,14 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import * as SQLite from 'expo-sqlite';
+import { Logo } from '@/components/brand/Logo';
+import { AppButton } from '@/components/ui/app-button';
+import { useAppTheme } from '@/hooks/use-app-theme';
 
 import { DATABASE_NAME } from './constants';
-import { getOrCreateEncryptionKey } from './crypto-key';
+import { deleteEncryptionKey, getOrCreateEncryptionKey } from './crypto-key';
 import { applyDatabaseMigrations } from './migrations';
 import * as schema from './schema';
 
@@ -98,44 +100,43 @@ type ProviderState =
  */
 export function DatabaseProvider({ children }: DatabaseProviderProps) {
   const [state, setState] = useState<ProviderState>({ status: 'loading' });
+  const [resetandoCofre, setResetandoCofre] = useState(false);
+  const [initAttempt, setInitAttempt] = useState(0);
+  const { colors } = useAppTheme();
 
   useEffect(() => {
     let mounted = true;
+    let openedDb: SQLite.SQLiteDatabase | null = null;
 
     async function initDatabase() {
       try {
+        setState({ status: 'loading' });
+
         // ── 1. Chave de criptografia ──────────────────────────────────
         const encryptionKey = await getOrCreateEncryptionKey();
 
         // ── 2. Abrir banco ────────────────────────────────────────────
         const sqlite = SQLite.openDatabaseSync(DATABASE_NAME);
+        openedDb = sqlite;
 
         // ── 3. PRAGMA key — DEVE ser a primeira operação ─────────────
         // Formato "x'...'" = raw hex key (256 bits), sem PBKDF2
         sqlite.execSync(`PRAGMA key = "x'${encryptionKey}'";`);
 
-        // ── 4. Verificar SQLCipher ────────────────────────────────────
+        // ── 4. Verificar SQLCipher (Fail-Closed em Produção!) ─────────
         const cipherCheck = sqlite.getFirstSync<{ cipher_version: string }>(
           'PRAGMA cipher_version;',
         );
 
-        const isExpoGo =
-          Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
-
         if (!cipherCheck?.cipher_version) {
-          if (isExpoGo) {
-            console.warn(
-              '[DatabaseProvider] AVISO: Executando dentro do Expo Go (SQLite sem SQLCipher compilado). ' +
-                'A criptografia AES-256 total estará ativa em builds nativos (dev-client/APK).',
-            );
-          } else {
+          if (!__DEV__) {
             throw new Error(
-              'SQLCipher não está ativo. Certifique-se de que:\n' +
-                '  1. "useSQLCipher": true está configurado no app.json\n' +
-                '  2. Você está usando um Development Build (não Expo Go)\n' +
-                '  3. Executou "npx expo prebuild" ou "eas build" após a configuração',
+              'Execução bloqueada por segurança: o módulo nativo SQLCipher (AES-256) não está ativo neste binário de produção.',
             );
           }
+          console.warn(
+            '[DatabaseProvider] AVISO DEV: SQLite padrão em execução (SQLCipher ausente no runtime de desenvolvimento).',
+          );
         }
 
         // ── 5. PRAGMAs de performance e segurança ─────────────────────
@@ -159,6 +160,11 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
           SplashScreen.hideAsync().catch(() => {});
         }
       } catch (err) {
+        try {
+          openedDb?.closeSync();
+        } catch {
+          // ignora fechamento secundário
+        }
         console.error('[DatabaseProvider] Falha na inicialização:', err);
         if (mounted) {
           setState({
@@ -175,24 +181,77 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
     return () => {
       mounted = false;
     };
+  }, [initAttempt]);
+
+  const confirmarRecriacaoCofre = useCallback(() => {
+    Alert.alert(
+      'Recriar Cofre Local',
+      'Esta ação apaga o arquivo de banco ilegível/corrompido neste aparelho e gera uma nova chave limpa no Android Keystore. Após recriar, você poderá importar seu arquivo de Backup JSON na aba Mais. Deseja prosseguir?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Sim, Recriar Cofre',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setResetandoCofre(true);
+              try {
+                SQLite.deleteDatabaseSync(DATABASE_NAME);
+              } catch {
+                // caso já não exista
+              }
+              await deleteEncryptionKey();
+              setInitAttempt((n) => n + 1);
+            } catch (e: any) {
+              Alert.alert('Erro ao recriar cofre', e.message ?? String(e));
+            } finally {
+              setResetandoCofre(false);
+            }
+          },
+        },
+      ],
+    );
   }, []);
 
   // ── Estados de carregamento ──────────────────────────────────────────
 
   if (state.status === 'loading') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#208AEF" />
-        <Text style={styles.loadingText}>Inicializando banco seguro…</Text>
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <Logo variant="tile" height={64} />
+        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 20 }} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+          Inicializando cofre local…
+        </Text>
       </View>
     );
   }
 
   if (state.status === 'error') {
     return (
-      <View style={styles.center}>
-        <Text style={styles.errorTitle}>Erro ao inicializar o banco</Text>
-        <Text style={styles.errorMessage}>{state.error.message}</Text>
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <Logo variant="tile" height={60} />
+        <Text style={[styles.errorTitle, { color: colors.danger, marginTop: 18 }]}>
+          Não foi possível abrir o cofre local
+        </Text>
+        <Text style={[styles.errorMessage, { color: colors.textSecondary }]}>
+          {state.error.message}
+        </Text>
+        <View style={{ width: '100%', maxWidth: 320, marginTop: 22, gap: 10 }}>
+          <AppButton
+            title="Tentar Novamente"
+            onPress={() => setInitAttempt((n) => n + 1)}
+            variant="primary"
+            size="md"
+          />
+          <AppButton
+            title="Recriar Cofre Limpo e Restaurar Backup"
+            onPress={confirmarRecriacaoCofre}
+            loading={resetandoCofre}
+            variant="outline"
+            size="md"
+          />
+        </View>
       </View>
     );
   }

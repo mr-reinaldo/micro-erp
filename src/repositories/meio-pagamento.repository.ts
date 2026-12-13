@@ -56,4 +56,18 @@ export class MeioPagamentoRepository {
 
     return atualizado ?? null;
   }
+
+  async softDelete(id: number): Promise<boolean> {
+    const res = await this.db
+      .update(meiosPagamento)
+      .set({
+        ativo: false,
+        deletedAt: nowISO(),
+        updatedAt: nowISO(),
+      })
+      .where(and(eq(meiosPagamento.id, id), isNull(meiosPagamento.deletedAt)))
+      .returning({ id: meiosPagamento.id });
+
+    return res.length > 0;
+  }
 }

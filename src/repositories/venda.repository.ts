@@ -1,4 +1,4 @@
-import { eq, desc } from 'drizzle-orm';
+import { eq, desc, and, isNull, gte, lte, inArray, sql } from 'drizzle-orm';
 import type { Database } from '@/database';
 import {
   registrosVendaOs,
@@ -6,6 +6,9 @@ import {
   meiosPagamento,
   livroCaixa,
   contasReceber,
+  produtos,
+  movimentacoesEstoque,
+  clientes,
   type STATUS_REGISTRO,
   type TIPO_OPERACAO,
 } from '@/database/schema';
@@ -51,12 +54,27 @@ export interface VendaCompleta extends RegistroVendaOs {
   itens: RegistroItem[];
 }
 
+export interface VendaHistoricoItem extends RegistroVendaOs {
+  clienteNome: string;
+  meioPagamentoNome: string;
+  meioPagamentoTipo: string;
+  totalItens: number;
+}
+
+export interface IndicadoresVendasPeriodo {
+  quantidadeVendas: number;
+  faturamentoBrutoCentavos: number;
+  faturamentoLiquidoCentavos: number;
+  custoTotalCentavos: number;
+  lucroBrutoCentavos: number;
+}
+
 export class VendaRepository {
   constructor(private db: Database) {}
 
   /**
    * Cria uma venda/ordem de serviço atômica com cálculo de snapshots, itens,
-   * baixa de estoque e geração automática de financeiro (Caixa ou Fiado).
+   * baixa de estoque (via trigger) e geração automática de financeiro (Caixa ou Fiado).
    */
   async criar(dados: CriarVendaInput): Promise<VendaCompleta> {
     if (!dados.itens || dados.itens.length === 0) {
@@ -70,7 +88,6 @@ export class VendaRepository {
     const meioPagamentoId = dados.pagamento.meioPagamentoId;
 
     return this.db.transaction(async (tx) => {
-      // 1. Busca o meio de pagamento para cálculo de taxas e prazos
       const [meio] = await tx
         .select()
         .from(meiosPagamento)
@@ -85,7 +102,6 @@ export class VendaRepository {
         throw new Error('Vendas com fiado exigem a seleção de um cliente.');
       }
 
-      // 2. Calcula subtotal e custos totais a partir dos itens
       let subtotalCentavos = 0;
       let custoTotalCentavos = 0;
 
@@ -101,7 +117,6 @@ export class VendaRepository {
 
       const valorTotalCentavos = Math.max(0, subtotalCentavos - desconto + acrescimo);
 
-      // Taxas da maquininha
       const taxaMaquininhaCentavos =
         meio.tipo === 'FIADO' || meio.tipo === 'DINHEIRO' || meio.tipo === 'PIX'
           ? 0
@@ -110,7 +125,6 @@ export class VendaRepository {
       const valorLiquidoCentavos = Math.max(0, valorTotalCentavos - taxaMaquininhaCentavos);
       const parcelas = dados.pagamento.parcelas ?? 1;
 
-      // 3. Insere cabeçalho da venda
       const [registro] = await tx
         .insert(registrosVendaOs)
         .values({
@@ -133,7 +147,6 @@ export class VendaRepository {
         })
         .returning();
 
-      // 4. Insere os itens com snapshot contábil
       const itensCriados: RegistroItem[] = [];
       for (const item of dados.itens) {
         const itemSubtotal = Math.round(item.quantidade * item.precoUnitarioCentavos);
@@ -158,9 +171,18 @@ export class VendaRepository {
         itensCriados.push(itemCriado);
       }
 
-      // 5. Integração Financeira (apenas se a venda foi concluída)
+      // Recarrega codigoRegistro gerado pelo trigger trg_registros_auto_codigo
+      const [registroComCodigo] = await tx
+        .select()
+        .from(registrosVendaOs)
+        .where(eq(registrosVendaOs.id, registro.id))
+        .limit(1);
+
+      const registroFinal = registroComCodigo ?? registro;
+
       if (status === 'CONCLUIDO') {
-        const codigoFormatado = registro.codigoRegistro ?? `REG-${String(registro.id).padStart(6, '0')}`;
+        const codigoFormatado =
+          registroFinal.codigoRegistro ?? `REG-${String(registroFinal.id).padStart(6, '0')}`;
 
         if (meio.tipo === 'FIADO') {
           const valorParcela = Math.floor(valorTotalCentavos / parcelas);
@@ -173,7 +195,7 @@ export class VendaRepository {
               : addDays(todayYMD(), p * (meio.prazoRecebimentoDias || 30));
 
             await tx.insert(contasReceber).values({
-              registroVendaId: registro.id,
+              registroVendaId: registroFinal.id,
               clienteId: dados.clienteId!,
               descricao: `Venda ${codigoFormatado} (Parcela ${p}/${parcelas})`,
               numeroParcela: p,
@@ -187,13 +209,12 @@ export class VendaRepository {
             });
           }
         } else {
-          // Pagamento à vista/cartão -> Gera entrada no Livro-Caixa
           await tx.insert(livroCaixa).values({
             tipo: 'ENTRADA',
             origem: 'VENDA_AVISTA',
             descricao: `Venda ${codigoFormatado} (${meio.nome})`,
             meioPagamentoId: meio.id,
-            registroVendaId: registro.id,
+            registroVendaId: registroFinal.id,
             valorBrutoCentavos: valorTotalCentavos,
             taxaCentavos: taxaMaquininhaCentavos,
             valorLiquidoCentavos,
@@ -205,7 +226,7 @@ export class VendaRepository {
       }
 
       return {
-        ...registro,
+        ...registroFinal,
         itens: itensCriados,
       };
     });
@@ -215,7 +236,7 @@ export class VendaRepository {
     const [registro] = await this.db
       .select()
       .from(registrosVendaOs)
-      .where(eq(registrosVendaOs.id, id))
+      .where(and(eq(registrosVendaOs.id, id), isNull(registrosVendaOs.deletedAt)))
       .limit(1);
 
     if (!registro) return null;
@@ -231,9 +252,18 @@ export class VendaRepository {
     };
   }
 
-  async listar(filtros: { clienteId?: number; status?: StatusRegistroEnum; limit?: number; offset?: number } = {}): Promise<RegistroVendaOs[]> {
-    const { clienteId, status, limit = 50, offset = 0 } = filtros;
-    const conditions = [];
+  async listar(
+    filtros: {
+      clienteId?: number;
+      status?: StatusRegistroEnum;
+      dataInicio?: string;
+      dataFim?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<RegistroVendaOs[]> {
+    const { clienteId, status, dataInicio, dataFim, limit = 50, offset = 0 } = filtros;
+    const conditions = [isNull(registrosVendaOs.deletedAt)];
 
     if (clienteId) {
       conditions.push(eq(registrosVendaOs.clienteId, clienteId));
@@ -241,18 +271,233 @@ export class VendaRepository {
     if (status) {
       conditions.push(eq(registrosVendaOs.status, status));
     }
+    if (dataInicio) {
+      conditions.push(gte(registrosVendaOs.dataRegistro, dataInicio));
+    }
+    if (dataFim) {
+      conditions.push(lte(registrosVendaOs.dataRegistro, dataFim));
+    }
 
-    const query = this.db
+    return this.db
       .select()
       .from(registrosVendaOs)
-      .orderBy(desc(registrosVendaOs.createdAt))
+      .where(and(...conditions))
+      .orderBy(desc(registrosVendaOs.dataRegistro), desc(registrosVendaOs.id))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  /**
+   * Consolida faturamento bruto/líquido, custos e lucro bruto real das operações concluídas no período.
+   */
+  async obterIndicadoresPeriodo(
+    dataInicio?: string,
+    dataFim?: string,
+  ): Promise<IndicadoresVendasPeriodo> {
+    const conditions = [
+      isNull(registrosVendaOs.deletedAt),
+      eq(registrosVendaOs.status, 'CONCLUIDO'),
+    ];
+    if (dataInicio) {
+      conditions.push(gte(registrosVendaOs.dataRegistro, dataInicio));
+    }
+    if (dataFim) {
+      conditions.push(lte(registrosVendaOs.dataRegistro, dataFim));
+    }
+
+    const [res] = await this.db
+      .select({
+        qtd: sql<number>`count(${registrosVendaOs.id})`,
+        bruto: sql<number>`coalesce(sum(${registrosVendaOs.valorTotalCentavos}), 0)`,
+        liquido: sql<number>`coalesce(sum(${registrosVendaOs.valorLiquidoCentavos}), 0)`,
+        custo: sql<number>`coalesce(sum(${registrosVendaOs.custoTotalCentavos}), 0)`,
+      })
+      .from(registrosVendaOs)
+      .where(and(...conditions));
+
+    const quantidadeVendas = Number(res?.qtd ?? 0);
+    const faturamentoBrutoCentavos = Number(res?.bruto ?? 0);
+    const faturamentoLiquidoCentavos = Number(res?.liquido ?? 0);
+    const custoTotalCentavos = Number(res?.custo ?? 0);
+
+    return {
+      quantidadeVendas,
+      faturamentoBrutoCentavos,
+      faturamentoLiquidoCentavos,
+      custoTotalCentavos,
+      lucroBrutoCentavos: faturamentoLiquidoCentavos - custoTotalCentavos,
+    };
+  }
+
+  /**
+   * Cancela/estorna uma venda atômica: devolve os itens ao estoque via Kardex,
+   * reverte todos os lançamentos financeiros gerados (incluindo baixas parciais de fiado)
+   * e marca o status da venda como CANCELADO.
+   */
+  async cancelar(
+    vendaId: number,
+    motivo: string = 'Estorno solicitado pelo operador',
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [venda] = await tx
+        .select()
+        .from(registrosVendaOs)
+        .where(eq(registrosVendaOs.id, vendaId))
+        .limit(1);
+
+      if (!venda) {
+        throw new Error(`Venda #${vendaId} não encontrada.`);
+      }
+
+      if (venda.status === 'CANCELADO') {
+        throw new Error('Esta venda já está cancelada.');
+      }
+
+      const itens = await tx
+        .select()
+        .from(registrosItens)
+        .where(eq(registrosItens.registroId, vendaId));
+
+      const codigoFormatado = venda.codigoRegistro ?? `REG-${String(venda.id).padStart(6, '0')}`;
+
+      // 1. Devolve produtos ao estoque (se não era orçamento) e registra Kardex
+      if (venda.status !== 'ORCAMENTO') {
+        for (const item of itens) {
+          if (item.tipoItem === 'PRODUTO' && item.produtoId) {
+            const [prod] = await tx
+              .select()
+              .from(produtos)
+              .where(eq(produtos.id, item.produtoId))
+              .limit(1);
+
+            if (prod && prod.controlarEstoque) {
+              const saldoAnterior = prod.estoqueAtual;
+              const saldoPosterior = prod.estoqueAtual + item.quantidade;
+
+              await tx.insert(movimentacoesEstoque).values({
+                produtoId: prod.id,
+                registroVendaId: venda.id,
+                tipoMovimento: 'ESTORNO',
+                quantidade: item.quantidade,
+                saldoAnterior,
+                saldoPosterior,
+                custoUnitarioCentavos: item.custoUnitarioCentavos,
+                motivo: `Estorno de venda ${codigoFormatado}: ${motivo}`,
+                createdAt: nowISO(),
+              });
+
+              await tx
+                .update(produtos)
+                .set({
+                  estoqueAtual: saldoPosterior,
+                  updatedAt: nowISO(),
+                })
+                .where(eq(produtos.id, prod.id));
+            }
+          }
+        }
+      }
+
+      // 2. Localiza parcelas de fiado vinculadas para estornar eventuais baixas parciais no caixa
+      const parcelasVinculadas = await tx
+        .select({ id: contasReceber.id })
+        .from(contasReceber)
+        .where(eq(contasReceber.registroVendaId, vendaId));
+
+      if (parcelasVinculadas.length > 0) {
+        const idsParcelas = parcelasVinculadas.map((p) => p.id);
+        await tx.delete(livroCaixa).where(inArray(livroCaixa.contaReceberId, idsParcelas));
+      }
+
+      // 3. Estorna financeiro direto do livro-caixa e cancela contas a receber
+      await tx.delete(livroCaixa).where(eq(livroCaixa.registroVendaId, vendaId));
+
+      await tx
+        .update(contasReceber)
+        .set({
+          status: 'CANCELADO',
+          updatedAt: nowISO(),
+        })
+        .where(eq(contasReceber.registroVendaId, vendaId));
+
+      // 4. Marca status da venda como CANCELADO
+      await tx
+        .update(registrosVendaOs)
+        .set({
+          status: 'CANCELADO',
+          observacoes: venda.observacoes
+            ? `${venda.observacoes} | Cancelamento: ${motivo}`
+            : `Cancelamento: ${motivo}`,
+          updatedAt: nowISO(),
+        })
+        .where(eq(registrosVendaOs.id, vendaId));
+
+      return true;
+    });
+  }
+
+  async contarHistorico(): Promise<number> {
+    const [res] = await this.db
+      .select({ total: sql<number>`count(${registrosVendaOs.id})` })
+      .from(registrosVendaOs)
+      .where(
+        and(
+          isNull(registrosVendaOs.deletedAt),
+          inArray(registrosVendaOs.status, ['CONCLUIDO', 'CANCELADO']),
+        ),
+      );
+    return Number(res?.total ?? 0);
+  }
+
+  /**
+   * Lista o histórico de vendas completo com cliente, forma de pagamento e total de itens (zero N+1).
+   */
+  async listarHistorico(filtros: { limit?: number; offset?: number } = {}): Promise<VendaHistoricoItem[]> {
+    const { limit = 80, offset = 0 } = filtros;
+
+    const rows = await this.db
+      .select({
+        venda: registrosVendaOs,
+        clienteNome: clientes.nome,
+        meioPagamentoNome: meiosPagamento.nome,
+        meioPagamentoTipo: meiosPagamento.tipo,
+      })
+      .from(registrosVendaOs)
+      .leftJoin(clientes, eq(registrosVendaOs.clienteId, clientes.id))
+      .leftJoin(meiosPagamento, eq(registrosVendaOs.meioPagamentoId, meiosPagamento.id))
+      .where(
+        and(
+          isNull(registrosVendaOs.deletedAt),
+          inArray(registrosVendaOs.status, ['CONCLUIDO', 'CANCELADO']),
+        ),
+      )
+      .orderBy(desc(registrosVendaOs.dataRegistro), desc(registrosVendaOs.id))
       .limit(limit)
       .offset(offset);
 
-    if (conditions.length > 0) {
-      query.where(eq(registrosVendaOs.status, status!));
+    if (rows.length === 0) return [];
+
+    const vendaIds = rows.map((r) => r.venda.id);
+    const totaisItens = await this.db
+      .select({
+        registroId: registrosItens.registroId,
+        totalQtd: sql<number>`coalesce(sum(${registrosItens.quantidade}), 0)`,
+      })
+      .from(registrosItens)
+      .where(inArray(registrosItens.registroId, vendaIds))
+      .groupBy(registrosItens.registroId);
+
+    const mapaQtd = new Map<number, number>();
+    for (const ti of totaisItens) {
+      mapaQtd.set(ti.registroId, Number(ti.totalQtd ?? 0));
     }
 
-    return query;
+    return rows.map((r) => ({
+      ...r.venda,
+      clienteNome: r.clienteNome ?? 'Consumidor Final',
+      meioPagamentoNome: r.meioPagamentoNome ?? 'Outro',
+      meioPagamentoTipo: r.meioPagamentoTipo ?? 'OUTRO',
+      totalItens: mapaQtd.get(r.venda.id) ?? 0,
+    }));
   }
 }

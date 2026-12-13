@@ -35,6 +35,7 @@ export type ContaPagar = InferSelectModel<typeof contasPagar>;
 export type LancamentoCaixa = InferSelectModel<typeof livroCaixa>;
 export type AppConfiguracao = InferSelectModel<typeof appConfiguracoes>;
 export type AuditLogEntry = InferSelectModel<typeof auditLog>;
+export type AuditLog = AuditLogEntry;
 
 // ============================================================================
 // Tipos de INSERT (escrita) — campos opcionais com default são opcionais
