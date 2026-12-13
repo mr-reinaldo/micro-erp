@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  Animated,
-  Dimensions,
-  Easing,
+  BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
-  PanResponder,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,6 +13,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -37,8 +38,6 @@ import {
   type ThemePreference,
 } from '@/services/app-settings.service';
 import { nowISO } from '@/utils/date';
-
-const { width } = Dimensions.get('window');
 
 interface Slide {
   id: string;
@@ -87,6 +86,9 @@ const SLIDES: Slide[] = [
 export default function OnboardingScreen() {
   const db = useDatabase();
   const router = useRouter();
+  const { width: rawWidth } = useWindowDimensions();
+  const pageWidth = Math.max(rawWidth, 320);
+
   const { colors, themeMode, setThemeMode } = useAppTheme();
   const { topInset, bottomInset } = useAppSafeArea();
 
@@ -100,10 +102,19 @@ export default function OnboardingScreen() {
   const [aceitouTermos, setAceitouTermos] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
-  const [fadeAnim] = useState(() => new Animated.Value(1));
-  const [slideXAnim] = useState(() => new Animated.Value(0));
-  const [iconScaleAnim] = useState(() => new Animated.Value(1));
-  const [progressAnim] = useState(() => new Animated.Value(0));
+  const pagerRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const indiceAtualRef = useRef(0);
+  const pageWidthRef = useRef(pageWidth);
+  const pendingInitialJumpRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    pageWidthRef.current = pageWidth;
+    pagerRef.current?.scrollTo({
+      x: indiceAtualRef.current * pageWidth,
+      y: 0,
+      animated: false,
+    });
+  }, [pageWidth]);
 
   useEffect(() => {
     let mounted = true;
@@ -120,92 +131,76 @@ export default function OnboardingScreen() {
       setSecPrefs(sec);
       if (seen) {
         const lastIdx = SLIDES.length - 1;
+        indiceAtualRef.current = lastIdx;
+        pendingInitialJumpRef.current = lastIdx;
         setIndiceAtual(lastIdx);
-        progressAnim.setValue(lastIdx);
+        requestAnimationFrame(() => {
+          pagerRef.current?.scrollTo({
+            x: lastIdx * pageWidthRef.current,
+            y: 0,
+            animated: false,
+          });
+        });
       }
     });
     return () => {
       mounted = false;
     };
-  }, [progressAnim]);
+  }, []);
 
-  const mudarSlide = useCallback(
-    (proximoIndice: number) => {
-      const dir = proximoIndice > indiceAtual ? 1 : -1;
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 125,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(slideXAnim, {
-          toValue: -24 * dir,
-          duration: 125,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setIndiceAtual(proximoIndice);
-        slideXAnim.setValue(24 * dir);
-        iconScaleAnim.setValue(0.88);
-        Animated.parallel([
-          Animated.timing(fadeAnim, {
-            toValue: 1,
-            duration: 210,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-          Animated.spring(slideXAnim, {
-            toValue: 0,
-            speed: 22,
-            bounciness: 5,
-            useNativeDriver: true,
-          }),
-          Animated.spring(iconScaleAnim, {
-            toValue: 1,
-            speed: 20,
-            bounciness: 7,
-            useNativeDriver: true,
-          }),
-        ]).start();
+  const irParaSlide = useCallback(
+    (proximoIndice: number, animated = true) => {
+      const alvo = Math.max(0, Math.min(SLIDES.length - 1, proximoIndice));
+      Keyboard.dismiss();
+      indiceAtualRef.current = alvo;
+      setIndiceAtual(alvo);
+      pagerRef.current?.scrollTo({
+        x: alvo * pageWidth,
+        y: 0,
+        animated,
       });
     },
-    [fadeAnim, iconScaleAnim, indiceAtual, slideXAnim],
+    [pageWidth],
   );
 
   useEffect(() => {
-    Animated.timing(progressAnim, {
-      toValue: indiceAtual,
-      duration: 240,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [indiceAtual, progressAnim]);
+    if (Platform.OS !== 'android' || indiceAtual === 0) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      irParaSlide(indiceAtualRef.current - 1);
+      return true;
+    });
+    return () => sub.remove();
+  }, [indiceAtual, irParaSlide]);
 
-  const progressWidth = progressAnim.interpolate({
-    inputRange: [0, 1, 2, 3],
-    outputRange: ['25%', '50%', '75%', '100%'],
-  });
+  const handleMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const offsetX = event.nativeEvent.contentOffset.x;
+      const novoIndice = Math.max(
+        0,
+        Math.min(SLIDES.length - 1, Math.round(offsetX / pageWidth)),
+      );
+      if (novoIndice !== indiceAtualRef.current) {
+        Keyboard.dismiss();
+        indiceAtualRef.current = novoIndice;
+        setIndiceAtual(novoIndice);
+      }
+    },
+    [pageWidth],
+  );
+
+  const handlePagerContentSizeChange = useCallback(() => {
+    if (pendingInitialJumpRef.current !== null) {
+      const alvo = pendingInitialJumpRef.current;
+      pendingInitialJumpRef.current = null;
+      pagerRef.current?.scrollTo({
+        x: alvo * pageWidthRef.current,
+        y: 0,
+        animated: false,
+      });
+    }
+  }, []);
 
   const isEtapaConfiguracao = indiceAtual === SLIDES.length - 1;
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onMoveShouldSetPanResponder: (_evt, gs) =>
-          !isEtapaConfiguracao && Math.abs(gs.dx) > 18 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.5,
-        onPanResponderRelease: (_evt, gs) => {
-          if (gs.dx < -36 && indiceAtual < SLIDES.length - 1) {
-            mudarSlide(indiceAtual + 1);
-          } else if (gs.dx > 36 && indiceAtual > 0) {
-            mudarSlide(indiceAtual - 1);
-          }
-        },
-      }),
-    [indiceAtual, isEtapaConfiguracao, mudarSlide],
-  );
 
   const handleToggleBiometriaInicial = async (ativo: boolean) => {
     if (ativo) {
@@ -292,13 +287,11 @@ export default function OnboardingScreen() {
 
   const handleProximo = async () => {
     if (!isEtapaConfiguracao) {
-      mudarSlide(indiceAtual + 1);
+      irParaSlide(indiceAtual + 1);
     } else {
       await concluirOnboarding();
     }
   };
-
-  const slideAtual = SLIDES[indiceAtual];
 
   return (
     <KeyboardAvoidingView
@@ -310,17 +303,17 @@ export default function OnboardingScreen() {
           paddingBottom: bottomInset + 18,
         },
       ]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.headerWrap}>
         <View style={styles.topBar}>
           <View style={styles.dotsRow}>
-            {SLIDES.map((_, i) => (
+            {SLIDES.map((slide, i) => (
               <TouchableOpacity
-                key={i}
+                key={slide.id}
                 activeOpacity={0.7}
                 onPress={() => {
-                  if (i !== indiceAtual) mudarSlide(i);
+                  if (i !== indiceAtual) irParaSlide(i);
                 }}
                 hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
               >
@@ -343,265 +336,284 @@ export default function OnboardingScreen() {
 
           {!isEtapaConfiguracao ? (
             <TouchableOpacity
-              onPress={() => mudarSlide(SLIDES.length - 1)}
+              onPress={() => irParaSlide(SLIDES.length - 1)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Text style={[styles.skipText, { color: colors.textSecondary }]}>Pular</Text>
             </TouchableOpacity>
           ) : (
-            <View style={{ width: 34 }} />
+            <TouchableOpacity
+              onPress={() => irParaSlide(indiceAtual - 1)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={[styles.skipText, { color: colors.primary }]}>Voltar</Text>
+            </TouchableOpacity>
           )}
         </View>
 
         <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-          <Animated.View
+          <View
             style={[
               styles.progressFill,
-              { backgroundColor: colors.primary, width: progressWidth },
+              {
+                backgroundColor: colors.primary,
+                width: `${((indiceAtual + 1) / SLIDES.length) * 100}%`,
+              },
             ]}
           />
         </View>
       </View>
 
-      {isEtapaConfiguracao ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={styles.setupScrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <Animated.View
-            style={{
-              opacity: fadeAnim,
-              transform: [{ translateX: slideXAnim }],
-            }}
-          >
-            <View style={styles.setupIntro}>
-              <View style={[styles.badgePill, { backgroundColor: colors.primarySoft, marginBottom: 8 }]}>
-                <Text style={[styles.badgeText, { color: colors.primary }]}>{slideAtual.badge}</Text>
-              </View>
-              <Text style={[styles.setupTitle, { color: colors.text }]}>{slideAtual.titulo}</Text>
-              <Text style={[styles.setupDesc, { color: colors.textSecondary }]}>
-                {slideAtual.descricao}
-              </Text>
-            </View>
+      <ScrollView
+        ref={pagerRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        bounces={false}
+        directionalLockEnabled
+        keyboardShouldPersistTaps="handled"
+        onMomentumScrollEnd={handleMomentumScrollEnd}
+        onContentSizeChange={handlePagerContentSizeChange}
+        style={styles.pager}
+        contentContainerStyle={styles.pagerContent}
+      >
+        {SLIDES.map((slide, index) => {
+          const isSetupSlide = index === SLIDES.length - 1;
 
-            {/* 1. Identificação da Loja */}
-            <View
-              style={[
-                styles.setupCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-                Shadows.card,
-              ]}
-            >
-              <Text style={[styles.cardSectionTitle, { color: colors.text }]}>
-                1. Seu Negócio (Opcional)
-              </Text>
-              <TextInput
-                style={[
-                  styles.businessInput,
-                  {
-                    color: colors.text,
-                    backgroundColor: colors.backgroundElement,
-                    borderColor: colors.border,
-                  },
-                ]}
-                placeholder="Nome da loja ou negócio (ex.: Salão da Ana)"
-                placeholderTextColor={colors.textMuted}
-                value={nomeNegocio}
-                onChangeText={setNomeNegocio}
-                returnKeyType="next"
-              />
-              <TextInput
-                style={[
-                  styles.businessInput,
-                  {
-                    color: colors.text,
-                    backgroundColor: colors.backgroundElement,
-                    borderColor: colors.border,
-                    marginTop: 10,
-                  },
-                ]}
-                placeholder="Seu nome"
-                placeholderTextColor={colors.textMuted}
-                value={nomeOperador}
-                onChangeText={setNomeOperador}
-                returnKeyType="done"
-              />
-            </View>
-
-            {/* 2. Aparência */}
-            <View
-              style={[
-                styles.setupCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-                Shadows.card,
-              ]}
-            >
-              <Text style={[styles.cardSectionTitle, { color: colors.text }]}>
-                2. Aparência do Aplicativo
-              </Text>
-              <View style={[styles.themeBar, { backgroundColor: colors.backgroundElement }]}>
-                {(
-                  [
-                    { key: 'light', label: 'Claro', Icon: Sun },
-                    { key: 'dark', label: 'Escuro', Icon: Moon },
-                    { key: 'system', label: 'Automático', Icon: Smartphone },
-                  ] as const
-                ).map(({ key, label, Icon }) => {
-                  const ativo = themeMode === key;
-                  return (
-                    <TouchableOpacity
-                      key={key}
-                      activeOpacity={0.8}
-                      onPress={() => setThemeMode(key as ThemePreference)}
+          if (!isSetupSlide) {
+            return (
+              <View key={slide.id} style={[styles.page, { width: pageWidth }]}>
+                <View style={styles.centerArea}>
+                  {slide.useLogoTile ? (
+                    <View style={styles.logoWrap}>
+                      <Logo variant="tile" height={96} />
+                    </View>
+                  ) : (
+                    <View
                       style={[
-                        styles.themeBtn,
-                        { backgroundColor: ativo ? colors.primary : 'transparent' },
+                        styles.iconContainer,
+                        { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
                       ]}
                     >
-                      <Icon
-                        size={14}
-                        color={ativo ? colors.onPrimary : colors.textSecondary}
-                        strokeWidth={2.2}
+                      <AppIcon
+                        name={slide.icon ?? 'painel'}
+                        size={44}
+                        color={colors.primary}
+                        accent={colors.accent}
                       />
-                      <Text
-                        style={[
-                          styles.themeBtnText,
-                          { color: ativo ? colors.onPrimary : colors.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {label}
+                    </View>
+                  )}
+
+                  <View style={[styles.badgePill, { backgroundColor: colors.primarySoft }]}>
+                    <Text style={[styles.badgeText, { color: colors.primary }]}>{slide.badge}</Text>
+                  </View>
+
+                  <Text style={[styles.title, { color: colors.text }]}>{slide.titulo}</Text>
+                  <Text style={[styles.description, { color: colors.textSecondary }]}>
+                    {slide.descricao}
+                  </Text>
+                </View>
+              </View>
+            );
+          }
+
+          return (
+            <View key={slide.id} style={[styles.page, { width: pageWidth }]}>
+              <ScrollView
+                style={styles.setupScroll}
+                contentContainerStyle={styles.setupScrollContent}
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                <View style={styles.setupIntro}>
+                  <View style={[styles.badgePill, { backgroundColor: colors.primarySoft, marginBottom: 8 }]}>
+                    <Text style={[styles.badgeText, { color: colors.primary }]}>{slide.badge}</Text>
+                  </View>
+                  <Text style={[styles.setupTitle, { color: colors.text }]}>{slide.titulo}</Text>
+                  <Text style={[styles.setupDesc, { color: colors.textSecondary }]}>
+                    {slide.descricao}
+                  </Text>
+                </View>
+
+                {/* 1. Identificação da Loja */}
+                <View
+                  style={[
+                    styles.setupCard,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                    Shadows.card,
+                  ]}
+                >
+                  <Text style={[styles.cardSectionTitle, { color: colors.text }]}>
+                    1. Seu Negócio (Opcional)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.businessInput,
+                      {
+                        color: colors.text,
+                        backgroundColor: colors.backgroundElement,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                    placeholder="Nome da loja ou negócio (ex.: Salão da Ana)"
+                    placeholderTextColor={colors.textMuted}
+                    value={nomeNegocio}
+                    onChangeText={setNomeNegocio}
+                    returnKeyType="next"
+                  />
+                  <TextInput
+                    style={[
+                      styles.businessInput,
+                      {
+                        color: colors.text,
+                        backgroundColor: colors.backgroundElement,
+                        borderColor: colors.border,
+                        marginTop: 10,
+                      },
+                    ]}
+                    placeholder="Seu nome"
+                    placeholderTextColor={colors.textMuted}
+                    value={nomeOperador}
+                    onChangeText={setNomeOperador}
+                    returnKeyType="done"
+                  />
+                </View>
+
+                {/* 2. Aparência */}
+                <View
+                  style={[
+                    styles.setupCard,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                    Shadows.card,
+                  ]}
+                >
+                  <Text style={[styles.cardSectionTitle, { color: colors.text }]}>
+                    2. Aparência do Aplicativo
+                  </Text>
+                  <View style={[styles.themeBar, { backgroundColor: colors.backgroundElement }]}>
+                    {(
+                      [
+                        { key: 'light', label: 'Claro', Icon: Sun },
+                        { key: 'dark', label: 'Escuro', Icon: Moon },
+                        { key: 'system', label: 'Automático', Icon: Smartphone },
+                      ] as const
+                    ).map(({ key, label, Icon }) => {
+                      const ativo = themeMode === key;
+                      return (
+                        <TouchableOpacity
+                          key={key}
+                          activeOpacity={0.8}
+                          onPress={() => setThemeMode(key as ThemePreference)}
+                          style={[
+                            styles.themeBtn,
+                            { backgroundColor: ativo ? colors.primary : 'transparent' },
+                          ]}
+                        >
+                          <Icon
+                            size={14}
+                            color={ativo ? colors.onPrimary : colors.textSecondary}
+                            strokeWidth={2.2}
+                          />
+                          <Text
+                            style={[
+                              styles.themeBtnText,
+                              { color: ativo ? colors.onPrimary : colors.text },
+                            ]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}
+                          >
+                            {label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* 3. Segurança Inicial */}
+                <View
+                  style={[
+                    styles.setupCard,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                    Shadows.card,
+                  ]}
+                >
+                  <Text style={[styles.cardSectionTitle, { color: colors.text }]}>
+                    3. Bloqueio e Privacidade
+                  </Text>
+
+                  <View style={[styles.switchRow, { borderBottomColor: colors.border }]}>
+                    <View style={styles.switchInfo}>
+                      <Text style={[styles.switchTitle, { color: colors.text }]}>
+                        Pedir digital ou senha do celular
                       </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
+                      <Text style={[styles.switchDesc, { color: colors.textSecondary }]}>
+                        Tranca suas vendas e caixa ao abrir ou sair do app.
+                      </Text>
+                    </View>
+                    <Switch
+                      value={secPrefs.biometriaAtiva}
+                      onValueChange={handleToggleBiometriaInicial}
+                      trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                    />
+                  </View>
 
-            {/* 3. Segurança Inicial */}
-            <View
-              style={[
-                styles.setupCard,
-                { backgroundColor: colors.card, borderColor: colors.border },
-                Shadows.card,
-              ]}
-            >
-              <Text style={[styles.cardSectionTitle, { color: colors.text }]}>
-                3. Bloqueio e Privacidade
-              </Text>
-
-              <View style={[styles.switchRow, { borderBottomColor: colors.border }]}>
-                <View style={styles.switchInfo}>
-                  <Text style={[styles.switchTitle, { color: colors.text }]}>
-                    Pedir digital ou senha do celular
-                  </Text>
-                  <Text style={[styles.switchDesc, { color: colors.textSecondary }]}>
-                    Tranca suas vendas e caixa ao abrir ou sair do app.
-                  </Text>
+                  <View style={[styles.switchRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
+                    <View style={styles.switchInfo}>
+                      <Text style={[styles.switchTitle, { color: colors.text }]}>
+                        Bloquear print da tela
+                      </Text>
+                      <Text style={[styles.switchDesc, { color: colors.textSecondary }]}>
+                        Esconde seus valores ao trocar de aplicativo.
+                      </Text>
+                    </View>
+                    <Switch
+                      value={secPrefs.protegerCapturaTela}
+                      onValueChange={handleToggleCapturaInicial}
+                      trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                    />
+                  </View>
                 </View>
-                <Switch
-                  value={secPrefs.biometriaAtiva}
-                  onValueChange={handleToggleBiometriaInicial}
-                  trackColor={{ false: colors.borderStrong, true: colors.primary }}
-                />
-              </View>
 
-              <View style={[styles.switchRow, { borderBottomWidth: 0, paddingBottom: 2 }]}>
-                <View style={styles.switchInfo}>
-                  <Text style={[styles.switchTitle, { color: colors.text }]}>
-                    Bloquear print da tela
+                {/* 4. Aceite Expresso */}
+                <TouchableOpacity
+                  style={[
+                    styles.consentBox,
+                    {
+                      backgroundColor: aceitouTermos ? colors.primarySoft : colors.card,
+                      borderColor: aceitouTermos ? colors.primary : colors.borderStrong,
+                    },
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setAceitouTermos((prev) => !prev)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: aceitouTermos }}
+                  accessibilityLabel="Li e concordo com os Termos de Uso e Política de Privacidade"
+                >
+                  <View
+                    style={[
+                      styles.checkbox,
+                      {
+                        backgroundColor: aceitouTermos ? colors.primary : colors.background,
+                        borderColor: aceitouTermos ? colors.primary : colors.borderStrong,
+                      },
+                    ]}
+                  >
+                    {aceitouTermos ? <Check size={14} color={colors.onPrimary} strokeWidth={3} /> : null}
+                  </View>
+                  <Text style={[styles.consentLabel, { color: colors.text }]}>
+                    Li e concordo com os Termos de Uso e a Política de Privacidade. Entendo que os
+                    dados ficam apenas neste celular (sem nuvem), que o app não emite nota fiscal e não
+                    substitui contador.
                   </Text>
-                  <Text style={[styles.switchDesc, { color: colors.textSecondary }]}>
-                    Esconde seus valores ao trocar de aplicativo.
-                  </Text>
-                </View>
-                <Switch
-                  value={secPrefs.protegerCapturaTela}
-                  onValueChange={handleToggleCapturaInicial}
-                  trackColor={{ false: colors.borderStrong, true: colors.primary }}
-                />
-              </View>
+                </TouchableOpacity>
+              </ScrollView>
             </View>
-
-            {/* 4. Aceite Expresso */}
-            <TouchableOpacity
-              style={[
-                styles.consentBox,
-                {
-                  backgroundColor: aceitouTermos ? colors.primarySoft : colors.card,
-                  borderColor: aceitouTermos ? colors.primary : colors.borderStrong,
-                },
-              ]}
-              activeOpacity={0.8}
-              onPress={() => setAceitouTermos((prev) => !prev)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: aceitouTermos }}
-              accessibilityLabel="Li e concordo com os Termos de Uso e Política de Privacidade"
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  {
-                    backgroundColor: aceitouTermos ? colors.primary : colors.background,
-                    borderColor: aceitouTermos ? colors.primary : colors.borderStrong,
-                  },
-                ]}
-              >
-                {aceitouTermos ? <Check size={14} color={colors.onPrimary} strokeWidth={3} /> : null}
-              </View>
-              <Text style={[styles.consentLabel, { color: colors.text }]}>
-                Li e concordo com os Termos de Uso e a Política de Privacidade. Entendo que os
-                dados ficam apenas neste celular (sem nuvem), que o app não emite nota fiscal e não
-                substitui contador.
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </ScrollView>
-      ) : (
-        <Animated.View
-          {...panResponder.panHandlers}
-          style={[
-            styles.centerArea,
-            {
-              opacity: fadeAnim,
-              transform: [{ translateX: slideXAnim }],
-            },
-          ]}
-        >
-          <Animated.View style={{ transform: [{ scale: iconScaleAnim }] }}>
-            {slideAtual.useLogoTile ? (
-              <View style={styles.logoWrap}>
-                <Logo variant="tile" height={96} />
-              </View>
-            ) : (
-              <View
-                style={[
-                  styles.iconContainer,
-                  { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
-                ]}
-              >
-                <AppIcon
-                  name={slideAtual.icon ?? 'painel'}
-                  size={44}
-                  color={colors.primary}
-                  accent={colors.accent}
-                />
-              </View>
-            )}
-          </Animated.View>
-
-          <View style={[styles.badgePill, { backgroundColor: colors.primarySoft }]}>
-            <Text style={[styles.badgeText, { color: colors.primary }]}>{slideAtual.badge}</Text>
-          </View>
-
-          <Text style={[styles.title, { color: colors.text }]}>{slideAtual.titulo}</Text>
-          <Text style={[styles.description, { color: colors.textSecondary }]}>
-            {slideAtual.descricao}
-          </Text>
-        </Animated.View>
-      )}
+          );
+        })}
+      </ScrollView>
 
       <View style={styles.bottomArea}>
         <AppButton
@@ -648,11 +660,11 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 0,
     justifyContent: 'space-between',
   },
   headerWrap: {
-    paddingHorizontal: 4,
+    paddingHorizontal: 20,
   },
   topBar: {
     flexDirection: 'row',
@@ -687,15 +699,28 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 2,
   },
+  pager: {
+    flex: 1,
+  },
+  pagerContent: {
+    flexGrow: 1,
+  },
+  page: {
+    flex: 1,
+  },
   centerArea: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 24,
+  },
+  setupScroll: {
+    flex: 1,
   },
   setupScrollContent: {
+    paddingHorizontal: 20,
     paddingTop: 14,
-    paddingBottom: 12,
+    paddingBottom: 16,
   },
   setupIntro: {
     alignItems: 'center',
@@ -744,7 +769,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 4,
+    paddingHorizontal: 6,
     paddingVertical: 9,
     borderRadius: Radius.sm,
   },
@@ -762,6 +788,7 @@ const styles = StyleSheet.create({
   },
   switchInfo: {
     flex: 1,
+    paddingRight: 8,
   },
   switchTitle: {
     fontSize: 13.5,
@@ -833,10 +860,11 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     textAlign: 'center',
     fontWeight: '500',
-    maxWidth: width * 0.86,
+    paddingHorizontal: 8,
   },
   bottomArea: {
     width: '100%',
+    paddingHorizontal: 20,
     paddingTop: 10,
   },
   termsLink: {
