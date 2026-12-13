@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   AppState,
   type AppStateStatus,
+  BackHandler,
   Platform,
   StyleSheet,
   Text,
@@ -81,27 +83,30 @@ export async function verificarDisponibilidadeBiometria(): Promise<{
 }
 
 /**
- * Solicita confirmação biométrica ou senha do aparelho antes de ações sensíveis
- * (como ativar o bloqueio, zerar o cofre ou anonimizar dados LGPD).
- * Caso o módulo nativo ou bloqueio de tela do aparelho não exista, permite prosseguir.
+ * Solicita confirmação biométrica ou senha do aparelho antes de ações sensíveis.
+ * Política Fail-Closed: erros no subsistema biométrico bloqueiam a ação (retornam false).
  */
 export async function autenticarOperadorLocal(
   mensagem = 'Confirme sua identidade para continuar',
+  opcoes?: { exigirCredencial?: boolean },
 ): Promise<boolean> {
-  if (!LocalAuthPkg) return true;
+  if (!LocalAuthPkg) {
+    return opcoes?.exigirCredencial ? false : true;
+  }
   try {
     const nivel = await LocalAuthPkg.getEnrolledLevelAsync();
     if (nivel <= LocalAuthPkg.SecurityLevel.NONE) {
-      return true;
+      return opcoes?.exigirCredencial ? false : true;
     }
     const res = await LocalAuthPkg.authenticateAsync({
       promptMessage: mensagem,
       cancelLabel: 'Cancelar',
       disableDeviceFallback: false,
     });
-    return res.success;
+    return Boolean(res.success);
   } catch {
-    return true;
+    // Fail-closed: nunca autoriza operação sensível se a autenticação falhar
+    return false;
   }
 }
 
@@ -132,11 +137,13 @@ export function AppSecurityGate({ children }: AppSecurityGateProps) {
   const { colors } = useAppTheme();
   const { topInset, bottomInset } = useAppSafeArea();
 
+  const [initializing, setInitializing] = useState(true);
   const [prefs, setPrefs] = useState<SecurityPreferences>({
     biometriaAtiva: false,
     protegerCapturaTela: false,
   });
   const [locked, setLocked] = useState(false);
+  const [emSegundoPlano, setEmSegundoPlano] = useState(false);
   const [autenticando, setAutenticando] = useState(false);
   const backgroundTimestampRef = useRef<number | null>(null);
   const isAuthenticatingPromptRef = useRef(false);
@@ -149,7 +156,7 @@ export function AppSecurityGate({ children }: AppSecurityGateProps) {
 
       const nivel = await LocalAuthPkg.getEnrolledLevelAsync();
       if (nivel <= LocalAuthPkg.SecurityLevel.NONE) {
-        // Se o usuário removeu o PIN/biometria nas configurações do Android, libera sem travar o app
+        // Se o usuário removeu o PIN/biometria nas configurações do SO, desativa bloqueio sem travar indefinidamente
         setLocked(false);
         return;
       }
@@ -164,7 +171,7 @@ export function AppSecurityGate({ children }: AppSecurityGateProps) {
         setLocked(false);
       }
     } catch {
-      setLocked(false);
+      // Fail-closed: mantém tela trancada até autenticação explícita bem-sucedida
     } finally {
       setAutenticando(false);
       isAuthenticatingPromptRef.current = false;
@@ -174,18 +181,25 @@ export function AppSecurityGate({ children }: AppSecurityGateProps) {
   useEffect(() => {
     let mounted = true;
 
-    AppSettingsService.getSecurityPrefs().then(async (initialPrefs) => {
-      if (!mounted) return;
-      setPrefs(initialPrefs);
-      await aplicarPoliticaCapturaTela(initialPrefs.protegerCapturaTela);
+    AppSettingsService.getSecurityPrefs()
+      .then(async (initialPrefs) => {
+        if (!mounted) return;
+        setPrefs(initialPrefs);
+        await aplicarPoliticaCapturaTela(initialPrefs.protegerCapturaTela);
 
-      if (initialPrefs.biometriaAtiva && LocalAuthPkg) {
-        setLocked(true);
-        setTimeout(() => {
-          if (mounted) dispararDesbloqueio();
-        }, 120);
-      }
-    });
+        if (initialPrefs.biometriaAtiva && LocalAuthPkg) {
+          setLocked(true);
+          setInitializing(false);
+          setTimeout(() => {
+            if (mounted) dispararDesbloqueio();
+          }, 120);
+        } else {
+          setInitializing(false);
+        }
+      })
+      .catch(() => {
+        if (mounted) setInitializing(false);
+      });
 
     const unsubscribe = AppSettingsService.subscribeSecurityPrefs((nextPrefs) => {
       setPrefs(nextPrefs);
@@ -203,29 +217,76 @@ export function AppSecurityGate({ children }: AppSecurityGateProps) {
 
   useEffect(() => {
     const handleAppStateChange = (nextState: AppStateStatus) => {
-      if (!prefs.biometriaAtiva || !LocalAuthPkg) return;
+      const protecaoAtiva = prefs.biometriaAtiva || prefs.protegerCapturaTela;
 
-      if (nextState === 'background') {
-        backgroundTimestampRef.current = Date.now();
-      } else if (nextState === 'active' && backgroundTimestampRef.current !== null) {
-        const elapsed = Date.now() - backgroundTimestampRef.current;
-        backgroundTimestampRef.current = null;
-        if (elapsed >= BACKGROUND_LOCK_THRESHOLD_MS && !isAuthenticatingPromptRef.current) {
-          setLocked(true);
-          setTimeout(() => {
-            dispararDesbloqueio();
-          }, 150);
+      if (nextState === 'inactive' || nextState === 'background') {
+        if (protecaoAtiva) {
+          setEmSegundoPlano(true);
+        }
+        if (nextState === 'background' && prefs.biometriaAtiva && LocalAuthPkg) {
+          backgroundTimestampRef.current = Date.now();
+        }
+      } else if (nextState === 'active') {
+        setEmSegundoPlano(false);
+        if (prefs.biometriaAtiva && LocalAuthPkg && backgroundTimestampRef.current !== null) {
+          const elapsed = Date.now() - backgroundTimestampRef.current;
+          backgroundTimestampRef.current = null;
+          if (elapsed >= BACKGROUND_LOCK_THRESHOLD_MS && !isAuthenticatingPromptRef.current) {
+            setLocked(true);
+            setTimeout(() => {
+              dispararDesbloqueio();
+            }, 150);
+          }
         }
       }
     };
 
     const sub = AppState.addEventListener('change', handleAppStateChange);
     return () => sub.remove();
-  }, [dispararDesbloqueio, prefs.biometriaAtiva]);
+  }, [dispararDesbloqueio, prefs.biometriaAtiva, prefs.protegerCapturaTela]);
+
+  useEffect(() => {
+    if (!locked || Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [locked]);
+
+  if (initializing) {
+    return (
+      <View
+        style={[
+          styles.splashShield,
+          {
+            backgroundColor: colors.background,
+            paddingTop: topInset,
+            paddingBottom: bottomInset,
+          },
+        ]}
+      >
+        <Logo variant="tile" height={72} />
+        <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 18 }} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
       {children}
+
+      {emSegundoPlano && !locked ? (
+        <View
+          style={[
+            styles.privacyCurtain,
+            {
+              backgroundColor: colors.background,
+              paddingTop: topInset,
+              paddingBottom: bottomInset,
+            },
+          ]}
+        >
+          <Logo variant="tile" height={72} />
+        </View>
+      ) : null}
 
       {locked ? (
         <View
@@ -282,6 +343,18 @@ export function AppSecurityGate({ children }: AppSecurityGateProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  splashShield: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  privacyCurtain: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 9998,
+    elevation: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   lockOverlay: {
     ...StyleSheet.absoluteFill,

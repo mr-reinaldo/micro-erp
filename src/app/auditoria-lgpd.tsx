@@ -27,6 +27,7 @@ import { AppButton } from '@/components/ui/app-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { FileExportService } from '@/services/file-export.service';
+import { autenticarOperadorLocal } from '@/components/security/app-security-gate';
 
 const PAGE_SIZE = 60;
 
@@ -207,6 +208,10 @@ export default function AuditoriaLgpdScreen() {
       Alert.alert('Validação', 'Selecione um cliente cadastrado.');
       return;
     }
+    const autorizado = await autenticarOperadorLocal(
+      'Confirme sua identidade para exportar a ficha de dados do cliente',
+    );
+    if (!autorizado) return;
     try {
       setExportandoPortabilidade(true);
       const repo = new AuditLogRepository(db);

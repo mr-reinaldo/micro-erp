@@ -155,7 +155,10 @@ export default function AuthPerfilScreen() {
         );
         return;
       }
-      const ok = await autenticarOperadorLocal('Confirme sua biometria ou PIN para ativar o bloqueio');
+      const ok = await autenticarOperadorLocal(
+        'Confirme sua biometria ou PIN para ativar o bloqueio',
+        { exigirCredencial: true },
+      );
       if (!ok) return;
     } else {
       const ok = await autenticarOperadorLocal('Confirme sua identidade para desativar o bloqueio');
@@ -183,6 +186,10 @@ export default function AuthPerfilScreen() {
           text: 'Limpar',
           style: 'destructive',
           onPress: async () => {
+            const autorizado = await autenticarOperadorLocal(
+              'Confirme sua identidade para limpar os dados da loja',
+            );
+            if (!autorizado) return;
             await AppSettingsService.setAuthUser(null);
             setUsuario(null);
             setNomeFantasia('');

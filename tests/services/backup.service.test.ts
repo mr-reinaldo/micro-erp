@@ -106,4 +106,78 @@ describe('Service: BackupService (Exportação SHA-256 & Restauração Atômica 
 
     ctx.sqlite.close();
   });
+
+  test('deve filtrar chaves não autorizadas em app_configuracoes e reverter restauração se houver violação de FK', () => {
+    const ctx = createTestDatabase();
+    const adapter = makeAdapter(ctx.sqlite);
+
+    adapter.execSql(`INSERT INTO categorias (nome, tipo, cor_hex) VALUES ('Base Segura', 'PRODUTO', '#0F6B73');`);
+
+    const v1ComChaveInvalida = JSON.stringify({
+      formatoBackupVersao: 1,
+      dados: {
+        appConfiguracoes: [
+          { chave: 'nome_fantasia', valor: 'Loja Permitida' },
+          { chave: 'chave_maliciosa_nao_permitida', valor: 'hacker' },
+        ],
+        categorias: [
+          { id: 1, nome: 'Categoria Teste', tipo: 'PRODUTO', __proto__: { polluted: true } },
+        ],
+      },
+    });
+
+    const okRes = BackupService.restaurarSnapshotCompleto(adapter, v1ComChaveInvalida);
+    expect(okRes.versaoDetectada).toBe(1);
+    expect(({} as any).polluted).toBeUndefined();
+
+    const configs = ctx.sqlite.query(`SELECT chave FROM app_configuracoes`).all() as { chave: string }[];
+    const chaves = configs.map((c) => c.chave);
+    expect(chaves).toContain('nome_fantasia');
+    expect(chaves).not.toContain('chave_maliciosa_nao_permitida');
+
+    // Agora tenta restaurar um fiado órfão sem cliente_id válido (violação FK + rollback)
+    const jsonComFkOrfa = JSON.stringify({
+      formatoBackupVersao: 1,
+      dados: {
+        contasReceber: [
+          {
+            id: 1,
+            cliente_id: 999999,
+            descricao: 'Fiado Órfão',
+            valor_original_centavos: 1000,
+            status: 'ABERTO',
+            data_vencimento: '2026-12-31',
+          },
+        ],
+      },
+    });
+
+    expect(() => BackupService.restaurarSnapshotCompleto(adapter, jsonComFkOrfa)).toThrow(
+      /FOREIGN KEY|integridade referencial/i,
+    );
+
+    // O rollback deve ter preservado os dados anteriores intactos
+    const catPreservada = ctx.sqlite
+      .query(`SELECT nome FROM categorias WHERE deleted_at IS NULL LIMIT 1`)
+      .get() as { nome: string };
+    expect(catPreservada.nome).toBe('Categoria Teste');
+
+    ctx.sqlite.close();
+  });
+
+  test('deve rejeitar payloads de backup com estrutura inválida ou acima do limite', () => {
+    const ctx = createTestDatabase();
+    const adapter = makeAdapter(ctx.sqlite);
+
+    expect(() => BackupService.restaurarSnapshotCompleto(adapter, '[]')).toThrow(
+      /Estrutura incompatível/i,
+    );
+
+    const gigante = 'x'.repeat(25 * 1024 * 1024 + 10);
+    expect(() => BackupService.restaurarSnapshotCompleto(adapter, gigante)).toThrow(
+      /tamanho máximo/i,
+    );
+
+    ctx.sqlite.close();
+  });
 });

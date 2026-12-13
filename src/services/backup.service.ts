@@ -1,6 +1,39 @@
 import { sha256Hex } from '@/utils/sha256';
 import { nowISO } from '@/utils/date';
 
+const MAX_BACKUP_JSON_BYTES = 25 * 1024 * 1024;
+const MAX_ROWS_PER_TABLE = 100_000;
+const FORBIDDEN_PROTO_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const ALLOWED_APP_CONFIG_KEYS = new Set([
+  'nome_fantasia',
+  'documento_empresa',
+  'telefone_contato',
+  'regime_tributario',
+  'mensagem_rodape_recibo',
+  'alerta_estoque_minimo',
+  'ultimo_backup_em',
+  'versao_schema_inicial',
+]);
+
+function hasOwn(obj: Record<string, unknown>, key: string): boolean {
+  return !FORBIDDEN_PROTO_KEYS.has(key) && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function safeInt(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? Math.trunc(n) : fallback;
+}
+
+function safeNum(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function safeStr(val: unknown, maxLen = 2000, fallback: string | null = null): string | null {
+  if (val === null || val === undefined) return fallback;
+  return String(val).slice(0, maxLen);
+}
+
 export interface RawSqliteAdapter {
   execSql: (sql: string) => void;
   queryAll: <T = Record<string, unknown>>(sql: string) => T[];
@@ -117,9 +150,16 @@ END;
  * quanto do antigo formato parcial v1 (camelCase Drizzle) para retrocompatibilidade.
  */
 function pickVal(row: Record<string, unknown>, snakeKey: string, camelKey?: string, fallback: unknown = null): unknown {
-  if (snakeKey in row && row[snakeKey] !== undefined) return row[snakeKey];
-  if (camelKey && camelKey in row && row[camelKey] !== undefined) return row[camelKey];
+  if (!row || typeof row !== 'object') return fallback;
+  if (hasOwn(row, snakeKey) && row[snakeKey] !== undefined) return row[snakeKey];
+  if (camelKey && hasOwn(row, camelKey) && row[camelKey] !== undefined) return row[camelKey];
   return fallback;
+}
+
+function assertRowLimit(table: string, arr: unknown): void {
+  if (Array.isArray(arr) && arr.length > MAX_ROWS_PER_TABLE) {
+    throw new Error(`Backup excede o limite máximo de segurança em ${table}.`);
+  }
 }
 
 export const BackupService = {
@@ -235,6 +275,10 @@ export const BackupService = {
     adapter: RawSqliteAdapter,
     jsonRaw: string,
   ): { totalRestaurado: number; versaoDetectada: 1 | 2 } {
+    if (typeof jsonRaw !== 'string' || jsonRaw.length > MAX_BACKUP_JSON_BYTES) {
+      throw new Error('O arquivo de backup ultrapassa o tamanho máximo permitido (25 MB).');
+    }
+
     let parsed: any;
     try {
       parsed = JSON.parse(jsonRaw.trim());
@@ -242,18 +286,18 @@ export const BackupService = {
       throw new Error('O arquivo selecionado não contém um JSON válido.');
     }
 
-    if (!parsed || typeof parsed !== 'object' || !parsed.dados || typeof parsed.dados !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.dados || typeof parsed.dados !== 'object' || Array.isArray(parsed.dados)) {
       throw new Error('Estrutura incompatível: o arquivo não pertence ao Micro ERP.');
     }
 
     const isV2 = parsed.formatoBackupVersao === 2;
 
     if (isV2) {
-      if (typeof parsed.checksumSha256 !== 'string' || parsed.checksumSha256.length !== 64) {
+      if (typeof parsed.checksumSha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(parsed.checksumSha256)) {
         throw new Error('Backup v2 sem assinatura de integridade SHA-256 válida.');
       }
       const calculado = sha256Hex(JSON.stringify(parsed.dados));
-      if (calculado !== parsed.checksumSha256) {
+      if (calculado !== parsed.checksumSha256.toLowerCase()) {
         throw new Error(
           'Falha de integridade SHA-256: o arquivo de backup foi alterado ou está truncado/corrompido.',
         );
@@ -261,6 +305,18 @@ export const BackupService = {
     }
 
     const d = parsed.dados;
+    assertRowLimit('categorias', d.categorias);
+    assertRowLimit('meiosPagamento', d.meiosPagamento ?? d.formasPagamento);
+    assertRowLimit('fornecedores', d.fornecedores);
+    assertRowLimit('clientes', d.clientes);
+    assertRowLimit('produtos', d.produtos);
+    assertRowLimit('servicos', d.servicos);
+    assertRowLimit('registrosVendaOs', d.registrosVendaOs);
+    assertRowLimit('registrosItens', d.registrosItens);
+    assertRowLimit('movimentacoesEstoque', d.movimentacoesEstoque);
+    assertRowLimit('contasReceber', d.contasReceber);
+    assertRowLimit('contasPagar', d.contasPagar);
+    assertRowLimit('livroCaixa', d.livroCaixa);
     const agora = nowISO();
     let totalRestaurado = 0;
 
@@ -329,10 +385,11 @@ export const BackupService = {
 
       if (Array.isArray(d.appConfiguracoes) && d.appConfiguracoes.length > 0) {
         for (const cfg of d.appConfiguracoes) {
-          if (!cfg?.chave) continue;
+          const chave = typeof cfg?.chave === 'string' ? cfg.chave : '';
+          if (!chave || !ALLOWED_APP_CONFIG_KEYS.has(chave)) continue;
           adapter.execSql(`
             INSERT INTO app_configuracoes (chave, valor, updated_at)
-            VALUES (${sqlLiteral(cfg.chave)}, ${sqlLiteral(cfg.valor ?? '')}, ${sqlLiteral(cfg.updated_at ?? agora)})
+            VALUES (${sqlLiteral(chave)}, ${sqlLiteral(safeStr(cfg.valor, 1000, '') ?? '')}, ${sqlLiteral(safeStr(cfg.updated_at, 64, agora) ?? agora)})
             ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, updated_at = excluded.updated_at;
           `);
         }
@@ -499,7 +556,27 @@ export const BackupService = {
             'updated_at',
             'deleted_at',
           ],
-          d.registrosVendaOs,
+          d.registrosVendaOs.map((r: Record<string, unknown>, idx: number) => ({
+            id: safeInt(pickVal(r, 'id', 'id', idx + 1), idx + 1),
+            codigo_registro: safeStr(pickVal(r, 'codigo_registro', 'codigoRegistro', `REG-${String(idx + 1).padStart(6, '0')}`), 64),
+            tipo_operacao: safeStr(pickVal(r, 'tipo_operacao', 'tipoOperacao', 'VENDA'), 32),
+            status: safeStr(pickVal(r, 'status', 'status', 'CONCLUIDO'), 32),
+            cliente_id: pickVal(r, 'cliente_id', 'clienteId', null) !== null ? safeInt(pickVal(r, 'cliente_id', 'clienteId')) : null,
+            meio_pagamento_id: pickVal(r, 'meio_pagamento_id', 'meioPagamentoId', null) !== null ? safeInt(pickVal(r, 'meio_pagamento_id', 'meioPagamentoId')) : null,
+            parcelas: Math.max(1, safeInt(pickVal(r, 'parcelas', 'parcelas', 1), 1)),
+            subtotal_centavos: safeInt(pickVal(r, 'subtotal_centavos', 'subtotalCentavos', 0)),
+            desconto_centavos: safeInt(pickVal(r, 'desconto_centavos', 'descontoCentavos', 0)),
+            acrescimo_centavos: safeInt(pickVal(r, 'acrescimo_centavos', 'acrescimoCentavos', 0)),
+            valor_total_centavos: safeInt(pickVal(r, 'valor_total_centavos', 'valorTotalCentavos', 0)),
+            custo_total_centavos: safeInt(pickVal(r, 'custo_total_centavos', 'custoTotalCentavos', 0)),
+            taxa_maquininha_centavos: safeInt(pickVal(r, 'taxa_maquininha_centavos', 'taxaMaquininhaCentavos', 0)),
+            valor_liquido_centavos: safeInt(pickVal(r, 'valor_liquido_centavos', 'valorLiquidoCentavos', 0)),
+            observacoes: safeStr(pickVal(r, 'observacoes', 'observacoes', null), 2000),
+            data_registro: safeStr(pickVal(r, 'data_registro', 'dataRegistro', agora), 64),
+            created_at: safeStr(pickVal(r, 'created_at', 'createdAt', agora), 64),
+            updated_at: safeStr(pickVal(r, 'updated_at', 'updatedAt', agora), 64),
+            deleted_at: safeStr(pickVal(r, 'deleted_at', 'deletedAt', null), 64),
+          })),
         );
       }
 
@@ -521,7 +598,20 @@ export const BackupService = {
             'subtotal_centavos',
             'created_at',
           ],
-          d.registrosItens,
+          d.registrosItens.map((it: Record<string, unknown>, idx: number) => ({
+            id: safeInt(pickVal(it, 'id', 'id', idx + 1), idx + 1),
+            registro_id: safeInt(pickVal(it, 'registro_id', 'registroId', 0)),
+            tipo_item: safeStr(pickVal(it, 'tipo_item', 'tipoItem', 'PRODUTO'), 32),
+            produto_id: pickVal(it, 'produto_id', 'produtoId', null) !== null ? safeInt(pickVal(it, 'produto_id', 'produtoId')) : null,
+            servico_id: pickVal(it, 'servico_id', 'servicoId', null) !== null ? safeInt(pickVal(it, 'servico_id', 'servicoId')) : null,
+            descricao_snapshot: safeStr(pickVal(it, 'descricao_snapshot', 'descricaoSnapshot', 'Item'), 500) ?? 'Item',
+            quantidade: safeNum(pickVal(it, 'quantidade', 'quantidade', 1), 1),
+            preco_unitario_centavos: safeInt(pickVal(it, 'preco_unitario_centavos', 'precoUnitarioCentavos', 0)),
+            custo_unitario_centavos: safeInt(pickVal(it, 'custo_unitario_centavos', 'custoUnitarioCentavos', 0)),
+            desconto_item_centavos: safeInt(pickVal(it, 'desconto_item_centavos', 'descontoItemCentavos', 0)),
+            subtotal_centavos: safeInt(pickVal(it, 'subtotal_centavos', 'subtotalCentavos', 0)),
+            created_at: safeStr(pickVal(it, 'created_at', 'createdAt', agora), 64),
+          })),
         );
       }
 
@@ -543,7 +633,20 @@ export const BackupService = {
             'data_movimento',
             'created_at',
           ],
-          d.movimentacoesEstoque,
+          d.movimentacoesEstoque.map((mv: Record<string, unknown>, idx: number) => ({
+            id: safeInt(pickVal(mv, 'id', 'id', idx + 1), idx + 1),
+            produto_id: safeInt(pickVal(mv, 'produto_id', 'produtoId', 0)),
+            fornecedor_id: pickVal(mv, 'fornecedor_id', 'fornecedorId', null) !== null ? safeInt(pickVal(mv, 'fornecedor_id', 'fornecedorId')) : null,
+            registro_venda_id: pickVal(mv, 'registro_venda_id', 'registroVendaId', null) !== null ? safeInt(pickVal(mv, 'registro_venda_id', 'registroVendaId')) : null,
+            tipo_movimento: safeStr(pickVal(mv, 'tipo_movimento', 'tipoMovimento', 'AJUSTE_ENTRADA'), 32),
+            quantidade: safeNum(pickVal(mv, 'quantidade', 'quantidade', 0)),
+            saldo_anterior: safeNum(pickVal(mv, 'saldo_anterior', 'saldoAnterior', 0)),
+            saldo_posterior: safeNum(pickVal(mv, 'saldo_posterior', 'saldoPosterior', 0)),
+            custo_unitario_centavos: safeInt(pickVal(mv, 'custo_unitario_centavos', 'custoUnitarioCentavos', 0)),
+            motivo: safeStr(pickVal(mv, 'motivo', 'motivo', null), 500),
+            data_movimento: safeStr(pickVal(mv, 'data_movimento', 'dataMovimento', agora), 64),
+            created_at: safeStr(pickVal(mv, 'created_at', 'createdAt', agora), 64),
+          })),
         );
       }
 
@@ -666,6 +769,12 @@ export const BackupService = {
             deleted_at: pickVal(lc, 'deleted_at', 'deletedAt', null),
           })),
         );
+      }
+
+      // Verifica integridade referencial antes de efetivar o COMMIT
+      const fkViolations = adapter.queryAll('PRAGMA foreign_key_check;');
+      if (fkViolations.length > 0) {
+        throw new Error('Backup rejeitado: inconsistência de integridade referencial detectada nos registros.');
       }
 
       // Reativa o trigger de baixa automática de estoque antes do COMMIT

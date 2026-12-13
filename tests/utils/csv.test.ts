@@ -56,4 +56,24 @@ describe('Utils: CSV Export', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('Queijo Muçarela;7891234567890;Frios;2,5;KG;35,00;59,90');
   });
+
+  it('deve neutralizar payloads de CSV Formula / DDE Injection em campos de texto', () => {
+    const csv = gerarCsvVendas([
+      {
+        codigoRegistro: '=CMD|\' /C calc\'!A0',
+        createdAt: '2026-12-13T10:00:00.000Z',
+        clienteNome: '+1+1',
+        meioPagamentoNome: '@SUM(A1:A2)',
+        valorTotalCentavos: 5000,
+        taxaMaquininhaCentavos: 0,
+        valorLiquidoCentavos: 5000,
+        status: '-2+3',
+      },
+    ]);
+
+    expect(csv).toContain("'=CMD|' /C calc'!A0");
+    expect(csv).toContain("'+1+1");
+    expect(csv).toContain("'@SUM(A1:A2)");
+    expect(csv).toContain("'-2+3");
+  });
 });

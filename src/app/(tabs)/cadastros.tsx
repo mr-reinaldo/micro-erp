@@ -274,8 +274,10 @@ export default function GestaoHubScreen() {
             try {
               StressSeedService.limparTudo({ execSql: (s) => sqlite.execSync(s) });
               await AppSettingsService.setAuthUser(null);
+              await AppSettingsService.setOnboardingCompleted(false);
+              await AppSettingsService.setTermosAceite(null);
               await carregarTotais();
-              Alert.alert('Pronto', 'Todos os registros foram apagados e o app voltou ao início.');
+              router.replace('/onboarding');
             } catch (err: any) {
               Alert.alert('Erro ao apagar dados', err.message ?? String(err));
             }
@@ -301,6 +303,10 @@ export default function GestaoHubScreen() {
 
   const exportarBackupCompleto = async () => {
     if (exportandoLabel) return;
+    const autorizado = await autenticarOperadorLocal(
+      'Confirme sua identidade para exportar a cópia de segurança',
+    );
+    if (!autorizado) return;
     try {
       setExportandoLabel('backup');
       const { json, nomeArquivoSugerido } = BackupService.exportarSnapshotCompleto(
@@ -352,6 +358,10 @@ export default function GestaoHubScreen() {
           text: 'Sim, Recuperar Dados',
           style: 'destructive',
           onPress: async () => {
+            const autorizado = await autenticarOperadorLocal(
+              'Confirme sua identidade para restaurar o backup',
+            );
+            if (!autorizado) return;
             try {
               setRestaurando(true);
               const res = BackupService.restaurarSnapshotCompleto(makeAdapter(), jsonImportacao);
@@ -377,6 +387,10 @@ export default function GestaoHubScreen() {
 
   const exportarCsvVendasAction = async () => {
     if (exportandoLabel) return;
+    const autorizado = await autenticarOperadorLocal(
+      'Confirme sua identidade para exportar a planilha de vendas',
+    );
+    if (!autorizado) return;
     try {
       setExportandoLabel('vendas');
       const vendaRepo = new VendaRepository(db);
@@ -414,6 +428,10 @@ export default function GestaoHubScreen() {
 
   const exportarCsvCaixaAction = async () => {
     if (exportandoLabel) return;
+    const autorizado = await autenticarOperadorLocal(
+      'Confirme sua identidade para exportar a planilha do caixa',
+    );
+    if (!autorizado) return;
     try {
       setExportandoLabel('caixa');
       const caixaRepo = new CaixaRepository(db);
@@ -440,6 +458,10 @@ export default function GestaoHubScreen() {
 
   const exportarCsvEstoqueAction = async () => {
     if (exportandoLabel) return;
+    const autorizado = await autenticarOperadorLocal(
+      'Confirme sua identidade para exportar a planilha de produtos',
+    );
+    if (!autorizado) return;
     try {
       setExportandoLabel('estoque');
       const prodRepo = new ProdutoRepository(db);

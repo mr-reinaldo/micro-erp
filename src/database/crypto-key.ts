@@ -3,21 +3,15 @@ import * as SecureStore from 'expo-secure-store';
 
 import { ENCRYPTION_KEY_ALIAS, ENCRYPTION_KEY_BYTES } from './constants';
 
-// ============================================================================
-// Gerenciamento da Chave de Criptografia — Android Keystore
-// ============================================================================
-//
-// A chave NUNCA é hardcoded nem exposta em logs/backups.
-//
-// Fluxo:
-//   1ª execução → expo-crypto gera 32 bytes aleatórios (CSPRNG)
-//                → converte para hex (64 caracteres)
-//                → armazena no Android Keystore via expo-secure-store
-//   Próximas   → recupera do Keystore
-//
-// Mesmo que o arquivo .db seja extraído do dispositivo (root/debug),
-// ele é inútil sem a chave do hardware seguro do Android.
-// ============================================================================
+const HEX_ENCRYPTION_KEY_REGEX = /^[0-9a-f]{64}$/i;
+
+/**
+ * Valida se a chave possui exatamente 64 dígitos hexadecimais (256 bits),
+ * prevenindo injeção ou uso de segredo corrompido antes de abrir o banco.
+ */
+export function isValidHexEncryptionKey(key: unknown): key is string {
+  return typeof key === 'string' && HEX_ENCRYPTION_KEY_REGEX.test(key);
+}
 
 /**
  * Retorna a chave de criptografia hex (64 chars = 256 bits).
@@ -26,7 +20,10 @@ import { ENCRYPTION_KEY_ALIAS, ENCRYPTION_KEY_BYTES } from './constants';
 export async function getOrCreateEncryptionKey(): Promise<string> {
   const existing = await SecureStore.getItemAsync(ENCRYPTION_KEY_ALIAS);
 
-  if (existing) {
+  if (existing !== null) {
+    if (!isValidHexEncryptionKey(existing)) {
+      throw new Error('Chave criptográfica local inválida ou adulterada no cofre do dispositivo.');
+    }
     return existing;
   }
 
@@ -38,25 +35,28 @@ export async function getOrCreateEncryptionKey(): Promise<string> {
     byte.toString(16).padStart(2, '0'),
   ).join('');
 
-  // Persistir no Android Keystore
+  if (!isValidHexEncryptionKey(hexKey)) {
+    throw new Error('Falha ao gerar chave criptográfica válida.');
+  }
+
+  // Persistir no Android Keystore / iOS Keychain
   await SecureStore.setItemAsync(ENCRYPTION_KEY_ALIAS, hexKey);
 
   return hexKey;
 }
 
 /**
- * Verifica se já existe uma chave de criptografia armazenada.
- * Útil para detectar primeira execução ou reset do app.
+ * Verifica se já existe uma chave de criptografia armazenada e válida.
  */
 export async function hasEncryptionKey(): Promise<boolean> {
   const key = await SecureStore.getItemAsync(ENCRYPTION_KEY_ALIAS);
-  return key !== null;
+  return isValidHexEncryptionKey(key);
 }
 
 /**
  * Remove a chave de criptografia do Keystore.
  *
- * ⚠️  CUIDADO: Após chamar esta função, o banco de dados existente
+ * CUIDADO: Após chamar esta função, o banco de dados existente
  * torna-se IRRECUPERÁVEL. Use apenas para reset completo do app.
  */
 export async function deleteEncryptionKey(): Promise<void> {

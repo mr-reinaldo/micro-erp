@@ -3,12 +3,19 @@
  * compatíveis com Microsoft Excel e Google Sheets (com suporte a UTF-8 BOM e pontuação pt-BR).
  */
 
+const CSV_FORMULA_PREFIX_REGEX = /^(?:\s*[=+\-@]|[\t\r])/;
+
 /**
- * Escapa valores para o padrão CSV (RFC 4180)
+ * Escapa valores para o padrão CSV (RFC 4180) e neutraliza payloads
+ * de CSV Formula / DDE Injection ao abrir em planilhas (Excel, Sheets, Calc).
  */
 function escapeCSV(valor: unknown): string {
   if (valor === null || valor === undefined) return '';
-  const str = String(valor);
+  if (typeof valor === 'number') {
+    return Number.isFinite(valor) ? String(valor) : '0';
+  }
+  const raw = String(valor);
+  const str = CSV_FORMULA_PREFIX_REGEX.test(raw) ? `'${raw}` : raw;
   if (str.includes(';') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replace(/"/g, '""')}"`;
   }

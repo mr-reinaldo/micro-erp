@@ -8,7 +8,11 @@ import { AppButton } from '@/components/ui/app-button';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
 import { DATABASE_NAME } from './constants';
-import { deleteEncryptionKey, getOrCreateEncryptionKey } from './crypto-key';
+import {
+  deleteEncryptionKey,
+  getOrCreateEncryptionKey,
+  isValidHexEncryptionKey,
+} from './crypto-key';
 import { applyDatabaseMigrations } from './migrations';
 import * as schema from './schema';
 
@@ -114,6 +118,9 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
 
         // ── 1. Chave de criptografia ──────────────────────────────────
         const encryptionKey = await getOrCreateEncryptionKey();
+        if (!isValidHexEncryptionKey(encryptionKey)) {
+          throw new Error('Formato de chave criptográfica inválido.');
+        }
 
         // ── 2. Abrir banco ────────────────────────────────────────────
         const sqlite = SQLite.openDatabaseSync(DATABASE_NAME);
@@ -235,7 +242,9 @@ export function DatabaseProvider({ children }: DatabaseProviderProps) {
           Não foi possível abrir o cofre local
         </Text>
         <Text style={[styles.errorMessage, { color: colors.textSecondary }]}>
-          {state.error.message}
+          {__DEV__
+            ? state.error.message
+            : 'Não foi possível abrir os dados protegidos deste aparelho. Tente novamente ou recrie o armazenamento local para restaurar um backup.'}
         </Text>
         <View style={{ width: '100%', maxWidth: 320, marginTop: 22, gap: 10 }}>
           <AppButton

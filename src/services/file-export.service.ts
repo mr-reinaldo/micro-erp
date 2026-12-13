@@ -53,13 +53,16 @@ if (hasPrintNative) {
   }
 }
 
+const MAX_IMPORT_JSON_BYTES = 25 * 1024 * 1024;
+
 function escapeHtml(text: string | null | undefined): string {
   if (!text) return '';
   return String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function sanitizeFileName(raw: string): string {
@@ -92,10 +95,18 @@ export const FileExportService = {
       file.create();
       file.writeSync(textoFinal);
 
-      await SharingPkg.shareAsync(file.uri, {
-        mimeType,
-        dialogTitle: tituloDialogo,
-      });
+      try {
+        await SharingPkg.shareAsync(file.uri, {
+          mimeType,
+          dialogTitle: tituloDialogo,
+        });
+      } finally {
+        try {
+          if (file.exists) file.delete();
+        } catch {
+          // ignora falha secundária de limpeza de cache
+        }
+      }
       return;
     }
 
@@ -126,13 +137,26 @@ export const FileExportService = {
     }
 
     const asset = res.assets[0];
+    if (typeof asset.size === 'number' && asset.size > MAX_IMPORT_JSON_BYTES) {
+      throw new Error('O arquivo selecionado ultrapassa o limite de segurança de 25 MB.');
+    }
     const pickedFile = new FsPkg.File(asset.uri);
-    const conteudo = await pickedFile.text();
-
-    return {
-      nome: asset.name,
-      conteudo,
-    };
+    try {
+      const conteudo = await pickedFile.text();
+      if (conteudo.length > MAX_IMPORT_JSON_BYTES) {
+        throw new Error('O conteúdo do backup ultrapassa o limite de segurança de 25 MB.');
+      }
+      return {
+        nome: asset.name,
+        conteudo,
+      };
+    } finally {
+      try {
+        if (pickedFile.exists) pickedFile.delete();
+      } catch {
+        // ignora se URI externa não permitir remoção
+      }
+    }
   },
 
   /**
@@ -150,6 +174,7 @@ export const FileExportService = {
     const { uri } = await PrintPkg.printToFileAsync({ html: params.html });
 
     let finalUri = uri;
+    let fileToCleanup: InstanceType<NonNullable<typeof FsPkg>['File']> | null = null;
     if (FsPkg) {
       try {
         const safeName = sanitizeFileName(
@@ -162,16 +187,28 @@ export const FileExportService = {
         const tempFile = new FsPkg.File(uri);
         tempFile.moveSync(destFile);
         finalUri = destFile.uri;
+        fileToCleanup = destFile;
       } catch {
         finalUri = uri;
+        fileToCleanup = new FsPkg.File(uri);
       }
     }
 
-    await SharingPkg.shareAsync(finalUri, {
-      mimeType: 'application/pdf',
-      UTI: 'com.adobe.pdf',
-      dialogTitle: params.tituloDialogo,
-    });
+    try {
+      await SharingPkg.shareAsync(finalUri, {
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+        dialogTitle: params.tituloDialogo,
+      });
+    } finally {
+      if (fileToCleanup) {
+        try {
+          if (fileToCleanup.exists) fileToCleanup.delete();
+        } catch {
+          // ignora falha secundária de limpeza de cache
+        }
+      }
+    }
   },
 
   gerarHtmlDemonstrativoRegistro(params: {
