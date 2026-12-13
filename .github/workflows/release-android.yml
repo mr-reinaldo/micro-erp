@@ -6,10 +6,15 @@ on:
       - "v*.*.*"
   workflow_dispatch:
     inputs:
-      version_label:
-        description: "Identificador da versão para os arquivos gerados (ex.: v1.0.0)"
-        required: false
-        default: "manual"
+      version_tag:
+        description: "Tag da versão para os arquivos e Release (ex.: v1.0.0)"
+        required: true
+        default: "v1.0.0"
+      publish_release:
+        description: "Publicar APK e AAB automaticamente em GitHub Releases"
+        type: boolean
+        required: true
+        default: true
 
 permissions:
   contents: write
@@ -23,6 +28,9 @@ jobs:
     name: Compilar APK arm64-v8a e AAB Android
     runs-on: ubuntu-latest
     steps:
+      - name: Liberar espaço em disco para compilação NDK/C++
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+
       - name: Checkout do repositório
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -54,12 +62,27 @@ jobs:
           bunx tsc --noEmit
           bun test
 
-      - name: Gerar projeto nativo Android via Expo Prebuild
+      - name: Gerar projeto nativo Android via Expo Prebuild e ajustar memória Gradle
         env:
           CI: "1"
-        run: bunx expo prebuild --platform android --clean
+        run: |
+          npx expo prebuild --platform android --clean
+          node -e '
+            const fs = require("fs");
+            const p = "android/gradle.properties";
+            let props = fs.readFileSync(p, "utf8");
+            if (props.includes("org.gradle.jvmargs=")) {
+              props = props.replace(
+                /org\.gradle\.jvmargs=.*/,
+                "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+              );
+            } else {
+              props += "\norg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\n";
+            }
+            fs.writeFileSync(p, props);
+          '
 
-      - name: Configurar assinatura de produção (quando secrets estiverem presentes)
+      - name: Configurar assinatura de produção (via GitHub Secrets)
         id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -82,6 +105,9 @@ jobs:
                   /(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
                   "$1signingConfig signingConfigs.release"
                 );
+                if (!gradle.includes("signingConfig signingConfigs.release")) {
+                  throw new Error("Falha ao configurar signingConfigs.release em build.gradle");
+                }
                 fs.writeFileSync(p, gradle);
               }
             '
@@ -93,35 +119,33 @@ jobs:
           fi
 
       - name: Compilar APK arm64-v8a e Bundle Play Store (.aab)
+        id: pkg
         env:
+          RAW_LABEL: ${{ github.event_name == 'push' && github.ref_name || inputs.version_tag }}
           MICRO_ERP_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          cd android
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
-          ./gradlew bundleRelease --no-daemon
-
-      - name: Limpar arquivo temporário de keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"
-
-      - name: Empacotar binários e gerar checksums SHA-256
-        id: pkg
-        env:
-          RAW_LABEL: ${{ github.event_name == 'push' && github.ref_name || inputs.version_label }}
         run: |
           if [[ ! "$RAW_LABEL" =~ ^[a-zA-Z0-9._-]+$ ]]; then
             echo "Identificador de versão inválido."
             exit 1
           fi
           mkdir -p release-assets
-          cp android/app/build/outputs/apk/release/app-release.apk "release-assets/micro-erp-${RAW_LABEL}-arm64-v8a.apk"
-          cp android/app/build/outputs/bundle/release/app-release.aab "release-assets/micro-erp-${RAW_LABEL}-playstore.aab"
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "../release-assets/micro-erp-${RAW_LABEL}-arm64-v8a.apk"
+          ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+          cp app/build/outputs/bundle/release/app-release.aab "../release-assets/micro-erp-${RAW_LABEL}-playstore.aab"
+          cd ../release-assets
+          keytool -printcert -jarfile "micro-erp-${RAW_LABEL}-arm64-v8a.apk" | head -n 10
+          sha256sum * > SHA256SUMS.txt
           echo "label=${RAW_LABEL}" >> "$GITHUB_OUTPUT"
-          cat release-assets/SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Limpar arquivo temporário de keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"
 
       - name: Enviar artefatos do Workflow
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -130,10 +154,12 @@ jobs:
           path: release-assets/*
           retention-days: 30
 
-      - name: Publicar na GitHub Release (tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar na GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
+          tag_name: ${{ steps.pkg.outputs.label }}
+          name: Micro ERP ${{ steps.pkg.outputs.label }}
           generate_release_notes: true
           files: |
             release-assets/*.apk
