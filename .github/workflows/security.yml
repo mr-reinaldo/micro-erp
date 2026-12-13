@@ -25,7 +25,7 @@ jobs:
       security-events: write
     steps:
       - name: Checkout do repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Inicializar CodeQL (JavaScript / TypeScript)
         uses: github/codeql-action/init@v3
@@ -45,7 +45,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout do PR
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Verificar vulnerabilidades e licenças incompatíveis
         uses: actions/dependency-review-action@v4
