@@ -74,10 +74,10 @@ jobs:
             if (props.includes("org.gradle.jvmargs=")) {
               props = props.replace(
                 /org\.gradle\.jvmargs=.*/,
-                "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
+                "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true"
               );
             } else {
-              props += "\norg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8\n";
+              props += "\norg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8 -Djava.net.preferIPv4Stack=true\n";
             }
             fs.writeFileSync(p, props);
           '
@@ -131,11 +131,12 @@ jobs:
             echo "Identificador de versão inválido."
             exit 1
           fi
+          export JAVA_TOOL_OPTIONS="-Djava.net.preferIPv4Stack=true"
           mkdir -p release-assets
           cd android
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "../release-assets/micro-erp-${RAW_LABEL}-arm64-v8a.apk"
-          ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+          ./gradlew bundleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon --stacktrace
           cp app/build/outputs/bundle/release/app-release.aab "../release-assets/micro-erp-${RAW_LABEL}-playstore.aab"
           cd ../release-assets
           keytool -printcert -jarfile "micro-erp-${RAW_LABEL}-arm64-v8a.apk" | head -n 10
