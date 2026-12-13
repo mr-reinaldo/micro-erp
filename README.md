@@ -52,8 +52,7 @@ Toda a documentação interna de arquitetura, segurança e automação foi separ
 
 O **Micro ERP** é gratuito, sem anúncios e sem mensalidade. Caso o projeto ajude o seu negócio ou comunidade, você pode contribuir voluntariamente via Pix:
 
-- **Página com QR Code e valor sugerido:** https://mr-reinaldo.github.io/micro-erp/apoiar.html
-- **Chave Aleatória Pix:** `706e1268-cdc2-4eb2-b766-95e86fcb9518`
+- **Página com QR Code e Pix Copia e Cola:** https://mr-reinaldo.github.io/micro-erp/apoiar.html
 
 ---
 

@@ -131,13 +131,6 @@
       color: var(--text);
     }
 
-    .qr-recipient {
-      font-size: 12.5px;
-      color: var(--text-secondary);
-      text-align: center;
-      margin-top: 2px;
-    }
-
     .btn-row {
       display: flex;
       flex-wrap: wrap;
@@ -159,24 +152,6 @@
     .btn-primary {
       background-color: var(--primary);
       color: #FFFFFF;
-    }
-
-    .btn-outline {
-      background-color: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    .key-box {
-      background-color: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      text-align: center;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
-      word-break: break-all;
-      margin-bottom: 12px;
     }
 
     .code-preview {
@@ -236,7 +211,6 @@
       <div class="qr-wrap">
         <div class="qr-box" id="qrMount" aria-label="QR Code Pix"></div>
         <div class="qr-status" id="qrCaption">QR Code de valor livre — escolha o valor no app do seu banco</div>
-        <div class="qr-recipient">Recebedor: José Reinaldo · São Paulo</div>
       </div>
 
       <div class="btn-row">
@@ -246,14 +220,6 @@
       <div class="code-preview" id="payloadPreview"></div>
     </section>
 
-    <section class="card">
-      <label>Chave Pix Aleatória</label>
-      <div class="key-box" id="pixKeyBox">706e1268-cdc2-4eb2-b766-95e86fcb9518</div>
-      <div class="btn-row">
-        <button class="btn-outline" id="copyKeyBtn" type="button">Copiar Chave Pix</button>
-      </div>
-    </section>
-
     <footer>
       <p>Contribuição 100% voluntária. O uso do Micro ERP continua gratuito para todos.</p>
     </footer>
@@ -261,10 +227,7 @@
 
   <script>
     (function () {
-      var CHAVE_PIX_RECEBEDOR = "706e1268-cdc2-4eb2-b766-95e86fcb9518";
-      var NOME_RECEBEDOR_PIX = "Jose Reinaldo da Silva Co";
-      var CIDADE_RECEBEDOR_PIX = "SAO PAULO";
-      var TXID_PIX = "OJZf0tQeSp";
+      var PIX_COPIA_E_COLA_BASE = "00020126580014BR.GOV.BCB.PIX0136706e1268-cdc2-4eb2-b766-95e86fcb95185204000053039865802BR5925Jose Reinaldo da Silva Co6009SAO PAULO62140510OJZf0tQeSp6304CB98";
 
       function tlv(id, val) {
         return id + String(val.length).padStart(2, "0") + val;
@@ -282,20 +245,13 @@
       }
 
       function buildPix(cents) {
-        var mai = tlv("00", "BR.GOV.BCB.PIX") + tlv("01", CHAVE_PIX_RECEBEDOR);
-        var amt = cents > 0 ? tlv("54", (cents / 100).toFixed(2)) : "";
-        var base =
-          tlv("00", "01") +
-          tlv("26", mai) +
-          tlv("52", "0000") +
-          tlv("53", "986") +
-          amt +
-          tlv("58", "BR") +
-          tlv("59", NOME_RECEBEDOR_PIX) +
-          tlv("60", CIDADE_RECEBEDOR_PIX) +
-          tlv("62", tlv("05", TXID_PIX)) +
-          "6304";
-        return base + crc16(base);
+        if (!(cents > 0)) return PIX_COPIA_E_COLA_BASE;
+        var amt = tlv("54", (cents / 100).toFixed(2));
+        var semCrc = PIX_COPIA_E_COLA_BASE.slice(0, -4).replace(
+          "53039865802BR",
+          "5303986" + amt + "5802BR"
+        );
+        return semCrc + crc16(semCrc);
       }
 
       var SPECS = [
@@ -565,7 +521,6 @@
       var qrCaption = document.getElementById("qrCaption");
       var previewEl = document.getElementById("payloadPreview");
       var copyPayloadBtn = document.getElementById("copyPayloadBtn");
-      var copyKeyBtn = document.getElementById("copyKeyBtn");
       var currentPayload = "";
 
       function parseCents() {
@@ -625,9 +580,6 @@
       customEl.addEventListener("input", render);
       copyPayloadBtn.addEventListener("click", function () {
         copyText(currentPayload, copyPayloadBtn, "Copiar Pix Copia e Cola", "Pix Copia e Cola Copiado!");
-      });
-      copyKeyBtn.addEventListener("click", function () {
-        copyText(CHAVE_PIX_RECEBEDOR, copyKeyBtn, "Copiar Chave Pix", "Chave Pix Copiada!");
       });
 
       render();

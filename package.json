@@ -1,6 +1,6 @@
 {
   "name": "micro-erp",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Livro de registros comercial e financeiro 100% offline para MEI e pequenos negócios, com SQLCipher AES-256, Drizzle ORM e Expo.",
   "license": "MIT",
   "homepage": "https://mr-reinaldo.github.io/micro-erp/",

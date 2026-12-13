@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
-import { Check, Copy, Heart, KeyRound, Share2 } from 'lucide-react-native';
+import { Check, Copy, Heart, Share2 } from 'lucide-react-native';
 import { Radius, Shadows, TabularNums } from '@/constants/theme';
 import { useAppSafeArea } from '@/hooks/use-app-safe-area';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -17,7 +17,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { SelectInput } from '@/components/ui/select-input';
 import { CurrencyInput } from '@/components/ui/masked-inputs';
 import { AppButton } from '@/components/ui/app-button';
-import { DEV_PIX_CONFIG, gerarPayloadPixBrCode } from '@/utils/pix';
+import { gerarPayloadPixBrCode } from '@/utils/pix';
 import { gerarMatrizQrCode, gerarSvgPathQrCode } from '@/utils/qrcode';
 import { copiarParaAreaTransferencia } from '@/utils/clipboard';
 import { formatCentavosToBRL } from '@/utils/currency';
@@ -31,7 +31,7 @@ export default function ApoiarScreen() {
 
   const [opcaoValor, setOpcaoValor] = useState<ValorOpcao>('0');
   const [valorCustomCentavos, setValorCustomCentavos] = useState(2000);
-  const [copiadoTipo, setCopiadoTipo] = useState<'brcode' | 'chave' | null>(null);
+  const [copiado, setCopiado] = useState(false);
 
   const valorCentavos = useMemo(() => {
     if (opcaoValor === '0') return 0;
@@ -52,13 +52,13 @@ export default function ApoiarScreen() {
     return gerarSvgPathQrCode(matriz, 4);
   }, [payloadPix]);
 
-  const copiarCodigo = async (texto: string, tipo: 'brcode' | 'chave') => {
+  const copiarPixCopiaECola = async () => {
     try {
-      const modo = await copiarParaAreaTransferencia(texto, 'Doação Pix — Micro ERP');
+      const modo = await copiarParaAreaTransferencia(payloadPix, 'Doação Pix — Micro ERP');
       if (modo === 'clipboard') {
-        setCopiadoTipo(tipo);
+        setCopiado(true);
         setTimeout(() => {
-          setCopiadoTipo((atual) => (atual === tipo ? null : atual));
+          setCopiado(false);
         }, 2500);
       }
     } catch (err: any) {
@@ -70,7 +70,7 @@ export default function ApoiarScreen() {
     try {
       await Share.share({
         title: 'Apoiar o Micro ERP via Pix',
-        message: `Apoio voluntário ao Micro ERP (${DEV_PIX_CONFIG.titularExibicao})\n\nChave Pix Aleatória: ${DEV_PIX_CONFIG.chave}\n\nPix Copia e Cola:\n${payloadPix}`,
+        message: `Apoio voluntário ao Micro ERP — Pix Copia e Cola:\n\n${payloadPix}`,
       });
     } catch {
       // usuário cancelou o compartilhamento
@@ -162,69 +162,38 @@ export default function ApoiarScreen() {
                 ? `QR Code pronto no valor de ${formatCentavosToBRL(valorCentavos)}`
                 : 'QR Code de valor livre — escolha o valor no app do seu banco'}
             </Text>
-            <Text style={[styles.qrRecipient, { color: colors.textSecondary }]}>
-              Recebedor: {DEV_PIX_CONFIG.titularExibicao} · {DEV_PIX_CONFIG.cidadeEmv}
-            </Text>
-          </View>
-
-          <AppButton
-            title={copiadoTipo === 'brcode' ? 'Pix Copia e Cola Copiado!' : 'Copiar Pix Copia e Cola'}
-            onPress={() => copiarCodigo(payloadPix, 'brcode')}
-            variant="primary"
-            size="lg"
-            icon={
-              copiadoTipo === 'brcode' ? (
-                <Check size={17} color={colors.onPrimary} />
-              ) : (
-                <Copy size={17} color={colors.onPrimary} />
-              )
-            }
-          />
-        </View>
-
-        {/* Chave Aleatória + Compartilhar */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-            Shadows.card,
-          ]}
-        >
-          <View style={styles.keyHeader}>
-            <KeyRound size={16} color={colors.primary} />
-            <Text style={[styles.keyTitle, { color: colors.text }]}>
-              Chave Pix Aleatória
-            </Text>
           </View>
 
           <View
             style={[
-              styles.keyBox,
+              styles.codeBox,
               { backgroundColor: colors.backgroundElement, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.keyValue, TabularNums, { color: colors.text }]} selectable>
-              {DEV_PIX_CONFIG.chave}
+            <Text style={[styles.codeLabel, { color: colors.textSecondary }]}>
+              Código Pix Copia e Cola
+            </Text>
+            <Text style={[styles.codeText, TabularNums, { color: colors.text }]} selectable>
+              {payloadPix}
             </Text>
           </View>
 
-          <View style={styles.keyActions}>
+          <View style={styles.actionsCol}>
             <AppButton
-              title={copiadoTipo === 'chave' ? 'Chave Copiada!' : 'Copiar Chave'}
-              onPress={() => copiarCodigo(DEV_PIX_CONFIG.chave, 'chave')}
-              variant="outline"
-              size="md"
-              style={{ flex: 1 }}
+              title={copiado ? 'Pix Copia e Cola Copiado!' : 'Copiar Pix Copia e Cola'}
+              onPress={copiarPixCopiaECola}
+              variant="primary"
+              size="lg"
               icon={
-                copiadoTipo === 'chave' ? (
-                  <Check size={15} color={colors.primary} />
+                copiado ? (
+                  <Check size={17} color={colors.onPrimary} />
                 ) : (
-                  <Copy size={15} color={colors.primary} />
+                  <Copy size={17} color={colors.onPrimary} />
                 )
               }
             />
             <AppButton
-              title="Enviar"
+              title="Compartilhar Pix Copia e Cola"
               onPress={compartilharPix}
               variant="outline"
               size="md"
@@ -297,35 +266,23 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
   },
-  qrRecipient: {
-    fontSize: 12,
-    marginTop: 3,
-    textAlign: 'center',
-  },
-  keyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-  },
-  keyTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  keyBox: {
+  codeBox: {
     borderRadius: Radius.md,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  keyValue: {
-    fontSize: 12.5,
+  codeLabel: {
+    fontSize: 11.5,
     fontWeight: '700',
-    textAlign: 'center',
+    marginBottom: 4,
   },
-  keyActions: {
-    flexDirection: 'row',
+  codeText: {
+    fontSize: 11.5,
+    lineHeight: 17,
+  },
+  actionsCol: {
     gap: 10,
   },
   disclaimer: {

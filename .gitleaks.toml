@@ -2,6 +2,8 @@
 useDefault = true
 
 [[allowlists]]
-description = "Chave Pix Aleatoria publica (EVP) intencional para doacoes voluntarias ao desenvolvedor"
-regexTarget = "secret"
-regexes = ['''706e1268-cdc2-4eb2-b766-95e86fcb9518''']
+description = "Commits historicos anteriores a remocao de constante isolada Pix"
+commits = [
+  "2d48f3168d37acf52930ca3ef3bb4c1142cf68d3",
+  "ea07d2081643bf3d52b6b7d95d28ce9baf27a426",
+]

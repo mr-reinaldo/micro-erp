@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { DEV_PIX_CONFIG, gerarPayloadPixBrCode } from '@/utils/pix';
+import { PIX_COPIA_E_COLA_PADRAO, gerarPayloadPixBrCode } from '@/utils/pix';
 import { gerarMatrizQrCode, gerarSvgPathQrCode } from '@/utils/qrcode';
 
 const PAYLOAD_BANCO_ESPERADO =
@@ -12,7 +12,7 @@ describe('Utils: Pix EMVCo & QR Code Offline', () => {
   it('deve gerar exatamente o BR Code estático oficial do desenvolvedor quando o valor for livre', () => {
     const payload = gerarPayloadPixBrCode();
     expect(payload).toBe(PAYLOAD_BANCO_ESPERADO);
-    expect(payload).toContain(DEV_PIX_CONFIG.chave);
+    expect(payload).toBe(PIX_COPIA_E_COLA_PADRAO);
   });
 
   it('deve incluir tag 54 formatada e CRC16 válido quando informado valor em centavos', () => {

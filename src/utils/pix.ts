@@ -1,19 +1,5 @@
-export const DEV_PIX_CONFIG = {
-  chave: '706e1268-cdc2-4eb2-b766-95e86fcb9518',
-  titularExibicao: 'José Reinaldo',
-  nomeEmv: 'Jose Reinaldo da Silva Co',
-  cidadeEmv: 'SAO PAULO',
-  txidPadrao: 'OJZf0tQeSp',
-} as const;
-
-function sanitizeAscii(texto: string, maxLen: number): string {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7E]/g, '')
-    .trim()
-    .slice(0, maxLen);
-}
+export const PIX_COPIA_E_COLA_PADRAO =
+  '00020126580014BR.GOV.BCB.PIX0136706e1268-cdc2-4eb2-b766-95e86fcb95185204000053039865802BR5925Jose Reinaldo da Silva Co6009SAO PAULO62140510OJZf0tQeSp6304CB98';
 
 function tlv(id: string, valor: string): string {
   const len = String(valor.length).padStart(2, '0');
@@ -39,41 +25,33 @@ export function calcularCrc16Pix(payloadSemCrc: string): string {
 }
 
 export interface PixBrCodeOptions {
-  chave?: string;
-  nomeRecebedor?: string;
-  cidade?: string;
-  txid?: string;
+  payloadBase?: string;
   valorCentavos?: number;
 }
 
 /**
- * Gera um payload Pix Copia e Cola válido conforme manual BR Code do Banco Central.
+ * Gera um payload Pix Copia e Cola válido conforme manual BR Code do Banco Central,
+ * operando diretamente a partir do código Copia e Cola base.
  */
 export function gerarPayloadPixBrCode(opcoes: PixBrCodeOptions = {}): string {
-  const chave = (opcoes.chave ?? DEV_PIX_CONFIG.chave).trim();
-  const nome = sanitizeAscii(opcoes.nomeRecebedor ?? DEV_PIX_CONFIG.nomeEmv, 25) || 'MICRO ERP';
-  const cidade = sanitizeAscii(opcoes.cidade ?? DEV_PIX_CONFIG.cidadeEmv, 15) || 'BRASIL';
-  const txidBruto = sanitizeAscii(opcoes.txid ?? DEV_PIX_CONFIG.txidPadrao, 25).replace(/\s+/g, '');
-  const txid = txidBruto || '***';
+  const baseCompleta = (opcoes.payloadBase ?? PIX_COPIA_E_COLA_PADRAO).trim();
 
-  const merchantAccountInfo = tlv('00', 'BR.GOV.BCB.PIX') + tlv('01', chave);
-  const campoValor =
-    typeof opcoes.valorCentavos === 'number' && Number.isFinite(opcoes.valorCentavos) && opcoes.valorCentavos > 0
-      ? tlv('54', (Math.round(opcoes.valorCentavos) / 100).toFixed(2))
-      : '';
-  const campoAdicional = tlv('05', txid);
+  if (
+    !(
+      typeof opcoes.valorCentavos === 'number' &&
+      Number.isFinite(opcoes.valorCentavos) &&
+      opcoes.valorCentavos > 0
+    )
+  ) {
+    return baseCompleta;
+  }
 
-  const semCrc =
-    tlv('00', '01') +
-    tlv('26', merchantAccountInfo) +
-    tlv('52', '0000') +
-    tlv('53', '986') +
-    campoValor +
-    tlv('58', 'BR') +
-    tlv('59', nome) +
-    tlv('60', cidade) +
-    tlv('62', campoAdicional) +
-    '6304';
+  const campoValor = tlv('54', (Math.round(opcoes.valorCentavos) / 100).toFixed(2));
+  const semCrcOriginal = baseCompleta.slice(0, -4);
+  const semCrcComValor = semCrcOriginal.replace(
+    '53039865802BR',
+    `5303986${campoValor}5802BR`,
+  );
 
-  return `${semCrc}${calcularCrc16Pix(semCrc)}`;
+  return `${semCrcComValor}${calcularCrc16Pix(semCrcComValor)}`;
 }
