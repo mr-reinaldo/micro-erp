@@ -7,6 +7,8 @@ import {
   addDays,
   startOfDayISO,
   endOfDayISO,
+  parseBRDateToYMD,
+  maskDateBR,
 } from '@/utils/date';
 
 describe('Utils: Date', () => {
@@ -44,5 +46,12 @@ describe('Utils: Date', () => {
 
     expect(new Date(start).getUTCHours()).toBeLessThanOrEqual(23);
     expect(new Date(end).getTime()).toBeGreaterThan(new Date(start).getTime());
+  });
+
+  it('formatDateBR deve preservar datas puras YYYY-MM-DD sem deslocar fuso horario e parseBRDateToYMD deve validar DD/MM/AAAA', () => {
+    expect(formatDateBR('2026-12-04')).toBe('04/12/2026');
+    expect(maskDateBR('04122026')).toBe('04/12/2026');
+    expect(parseBRDateToYMD('04/12/2026')).toBe('2026-12-04');
+    expect(parseBRDateToYMD('31/02/2026')).toBeNull();
   });
 });

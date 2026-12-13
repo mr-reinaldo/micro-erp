@@ -124,4 +124,74 @@ describe('Repository: CaixaRepository (Livro-Caixa)', () => {
     // Saldo Líquido = 29400 - 8000 = 21400 centavos (R$ 214,00)
     expect(resumo.saldoLiquidoCentavos).toBe(21400);
   });
+
+  it('deve remover/estornar lancamento avulso do caixa', async () => {
+    const lancamento = await caixaRepo.registrar({
+      tipo: 'SAIDA',
+      origem: 'SANGRIA',
+      descricao: 'Sangria de Caixa Teste',
+      meioPagamentoId: 1,
+      valorBrutoCentavos: 5000,
+      taxaCentavos: 0,
+      valorLiquidoCentavos: 5000,
+    });
+
+    let lista = await caixaRepo.listar();
+    expect(lista.length).toBe(1);
+
+    const removido = await caixaRepo.removerLancamento(lancamento.id);
+    expect(removido).toBe(true);
+
+    lista = await caixaRepo.listar();
+    expect(lista.length).toBe(0);
+  });
+
+  it('deve agrupar corretamente o fechamento por meio de pagamento', async () => {
+    // Dinheiro: 1 entrada (5000), 1 saída (2000) -> saldo 3000
+    await caixaRepo.registrar({
+      tipo: 'ENTRADA',
+      origem: 'VENDA_AVISTA',
+      descricao: 'Venda em Dinheiro',
+      meioPagamentoId: 1, // Dinheiro
+      valorBrutoCentavos: 5000,
+      taxaCentavos: 0,
+      valorLiquidoCentavos: 5000,
+    });
+    await caixaRepo.registrar({
+      tipo: 'SAIDA',
+      origem: 'SANGRIA',
+      descricao: 'Sangria de Gaveta',
+      meioPagamentoId: 1,
+      valorBrutoCentavos: 2000,
+      taxaCentavos: 0,
+      valorLiquidoCentavos: 2000,
+    });
+
+    // Pix: 1 entrada (8500) -> saldo 8500
+    await caixaRepo.registrar({
+      tipo: 'ENTRADA',
+      origem: 'VENDA_AVISTA',
+      descricao: 'Venda Pix',
+      meioPagamentoId: 2, // Pix
+      valorBrutoCentavos: 8500,
+      taxaCentavos: 0,
+      valorLiquidoCentavos: 8500,
+    });
+
+    const fechamento = await caixaRepo.obterFechamentoPorMeioPagamento();
+    expect(fechamento.length).toBeGreaterThanOrEqual(2);
+
+    const dinheiro = fechamento.find((f) => f.meioPagamentoId === 1);
+    expect(dinheiro).toBeDefined();
+    expect(dinheiro?.totalEntradasCentavos).toBe(5000);
+    expect(dinheiro?.totalSaidasCentavos).toBe(2000);
+    expect(dinheiro?.saldoLiquidoCentavos).toBe(3000);
+    expect(dinheiro?.totalLancamentos).toBe(2);
+
+    const pix = fechamento.find((f) => f.meioPagamentoId === 2);
+    expect(pix).toBeDefined();
+    expect(pix?.totalEntradasCentavos).toBe(8500);
+    expect(pix?.totalSaidasCentavos).toBe(0);
+    expect(pix?.saldoLiquidoCentavos).toBe(8500);
+  });
 });

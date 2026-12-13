@@ -43,6 +43,11 @@ describe('Utils: Currency & Centavos', () => {
       expect(parseBRLToCentavos('R$ 1.500,00')).toBe(150000);
     });
 
+    it('deve aceitar ponto decimal simples como entrada monetaria', () => {
+      expect(parseBRLToCentavos('150.50')).toBe(15050);
+      expect(parseBRLToCentavos('R$ 1.500,00')).toBe(150000);
+    });
+
     it('deve converter valor numerico diretamente', () => {
       expect(parseBRLToCentavos(150.5)).toBe(15050);
       expect(parseBRLToCentavos(10)).toBe(1000);
