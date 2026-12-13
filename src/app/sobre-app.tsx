@@ -18,6 +18,7 @@ import { Radius, Shadows } from '@/constants/theme';
 import { useAppSafeArea } from '@/hooks/use-app-safe-area';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { obterVersaoInstalada } from '@/services/update.service';
 
 const PILARES: { icon: IconName; titulo: string; descricao: string }[] = [
   {
@@ -57,6 +58,7 @@ export default function SobreAppScreen() {
   const sqlite = useSQLite();
   const { isDark, colors } = useAppTheme();
   const { bottomInset } = useAppSafeArea();
+  const versaoApp = obterVersaoInstalada();
 
   const runtimeSecurity = useMemo(() => {
     try {
@@ -100,7 +102,7 @@ export default function SobreAppScreen() {
             style={{ marginTop: 14 }}
           />
           <Text style={[styles.appBadge, { color: colors.primary }]}>
-            Versão 1.0.0 · Código Aberto (Licença MIT)
+            Versão {versaoApp} · Código Aberto (Licença MIT)
           </Text>
 
           <View
@@ -182,6 +184,52 @@ export default function SobreAppScreen() {
             </Text>
             <Text style={[styles.pilarDesc, { color: colors.textSecondary }]}>
               Direitos LGPD, isenção fiscal e licença open-source
+            </Text>
+          </View>
+          <ChevronRight size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.termsRow,
+            { backgroundColor: colors.card, borderColor: colors.border, marginTop: 10 },
+            Shadows.card,
+          ]}
+          activeOpacity={0.75}
+          onPress={() => router.push('/atualizacoes')}
+        >
+          <View style={[styles.pilarIconBox, { backgroundColor: colors.primarySoft }]}>
+            <AppIcon name="backup" size={20} color={colors.primary} accent={colors.accent} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={[styles.pilarTitle, { color: colors.text, marginBottom: 2 }]}>
+              Verificar Atualizações
+            </Text>
+            <Text style={[styles.pilarDesc, { color: colors.textSecondary }]}>
+              Conferir se há nova versão oficial disponível
+            </Text>
+          </View>
+          <ChevronRight size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.termsRow,
+            { backgroundColor: colors.card, borderColor: colors.border, marginTop: 10 },
+            Shadows.card,
+          ]}
+          activeOpacity={0.75}
+          onPress={() => router.push('/apoiar')}
+        >
+          <View style={[styles.pilarIconBox, { backgroundColor: colors.warningSoft }]}>
+            <AppIcon name="financeiro" size={20} color={colors.accent} accent={colors.accent} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={[styles.pilarTitle, { color: colors.text, marginBottom: 2 }]}>
+              Apoiar o Desenvolvedor (Pix)
+            </Text>
+            <Text style={[styles.pilarDesc, { color: colors.textSecondary }]}>
+              Contribuição voluntária para manter o projeto ativo
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textMuted} />

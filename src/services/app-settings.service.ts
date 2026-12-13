@@ -7,6 +7,7 @@ const KEY_TERMOS_ACEITE = 'micro_erp_termos_aceite';
 const KEY_AUTH_USER = 'micro_erp_auth_user';
 const KEY_SECURITY_PREFS = 'micro_erp_security_prefs';
 const KEY_THEME_PREF = 'micro_erp_theme_pref';
+const KEY_UPDATE_PREFS = 'micro_erp_update_prefs';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -34,6 +35,31 @@ export interface SecurityPreferences {
   /** Ativa FLAG_SECURE / bloqueio de captura e ocultação na gaveta de apps recentes */
   protegerCapturaTela: boolean;
 }
+
+export interface UpdateCheckSnapshot {
+  versaoInstalada: string;
+  versaoMaisRecente: string;
+  atualizacaoDisponivel: boolean;
+  tituloRelease: string;
+  notasRelease: string;
+  publicadoEm: string | null;
+  urlRelease: string;
+  urlDownloadApk: string | null;
+  tamanhoApkBytes: number | null;
+  verificadoEm: string;
+}
+
+export interface UpdatePreferences {
+  verificarAutomaticamente: boolean;
+  ultimoCheckEm: string | null;
+  ultimoResultado: UpdateCheckSnapshot | null;
+}
+
+const DEFAULT_UPDATE_PREFS: UpdatePreferences = {
+  verificarAutomaticamente: true,
+  ultimoCheckEm: null,
+  ultimoResultado: null,
+};
 
 const DEFAULT_SECURITY_PREFS: SecurityPreferences = {
   biometriaAtiva: false,
@@ -196,5 +222,34 @@ export const AppSettingsService = {
     return () => {
       themeListeners.delete(listener);
     };
+  },
+
+  async getUpdatePreferences(): Promise<UpdatePreferences> {
+    try {
+      const raw = await SecureStore.getItemAsync(KEY_UPDATE_PREFS);
+      if (!raw) return DEFAULT_UPDATE_PREFS;
+      const parsed = JSON.parse(raw) as Partial<UpdatePreferences>;
+      return {
+        verificarAutomaticamente:
+          typeof parsed.verificarAutomaticamente === 'boolean'
+            ? parsed.verificarAutomaticamente
+            : true,
+        ultimoCheckEm: typeof parsed.ultimoCheckEm === 'string' ? parsed.ultimoCheckEm : null,
+        ultimoResultado:
+          parsed.ultimoResultado && typeof parsed.ultimoResultado === 'object'
+            ? parsed.ultimoResultado
+            : null,
+      };
+    } catch {
+      return DEFAULT_UPDATE_PREFS;
+    }
+  },
+
+  async setUpdatePreferences(prefs: UpdatePreferences): Promise<void> {
+    try {
+      await SecureStore.setItemAsync(KEY_UPDATE_PREFS, JSON.stringify(prefs));
+    } catch (err) {
+      console.warn('[AppSettings] Falha ao persistir update_prefs:', err);
+    }
   },
 };

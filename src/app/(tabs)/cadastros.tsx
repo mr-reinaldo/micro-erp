@@ -37,6 +37,7 @@ import { AppSettingsService } from '@/services/app-settings.service';
 import { StressSeedService } from '@/services/stress-seed.service';
 import { BackupService, type RawSqliteAdapter } from '@/services/backup.service';
 import { FileExportService } from '@/services/file-export.service';
+import { UpdateService, obterVersaoInstalada } from '@/services/update.service';
 import { autenticarOperadorLocal } from '@/components/security/app-security-gate';
 
 interface HubItemProps {
@@ -141,6 +142,8 @@ export default function GestaoHubScreen() {
   const [qtdContasPagarAbertas, setQtdContasPagarAbertas] = useState(0);
   const [qtdOsAtivas, setQtdOsAtivas] = useState(0);
   const [nomeLoja, setNomeLoja] = useState<string>('');
+  const [temAtualizacao, setTemAtualizacao] = useState(false);
+  const versaoApp = obterVersaoInstalada();
 
   const [modalRestaurarVisivel, setModalRestaurarVisivel] = useState(false);
   const [jsonImportacao, setJsonImportacao] = useState('');
@@ -208,6 +211,9 @@ export default function GestaoHubScreen() {
   useFocusEffect(
     useCallback(() => {
       carregarTotais();
+      UpdateService.verificarSilenciosamente24h().then((res) => {
+        setTemAtualizacao(Boolean(res?.atualizacaoDisponivel));
+      });
     }, [carregarTotais]),
   );
 
@@ -732,9 +738,23 @@ export default function GestaoHubScreen() {
             onPress={() => router.push('/termos-uso')}
           />
           <HubRow
+            icon="backup"
+            title="Atualizações"
+            subtitle={temAtualizacao ? 'Nova versão disponível' : `Versão ${versaoApp} instalada`}
+            badgeText={temAtualizacao ? 'Nova' : undefined}
+            badgeVariant="primary"
+            onPress={() => router.push('/atualizacoes')}
+          />
+          <HubRow
+            icon="financeiro"
+            title="Apoiar o Desenvolvedor"
+            subtitle="Contribuição voluntária via Pix"
+            onPress={() => router.push('/apoiar')}
+          />
+          <HubRow
             icon="cofre"
             title="Sobre o Aplicativo"
-            subtitle="Versão 1.0.0"
+            subtitle={`Versão ${versaoApp}`}
             onPress={() => router.push('/sobre-app')}
             isLast
           />

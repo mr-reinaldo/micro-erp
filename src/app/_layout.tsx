@@ -81,6 +81,20 @@ function RootNavigator() {
                 animationDuration: 200,
               }}
             />
+            <Stack.Screen
+              name="atualizacoes"
+              options={{
+                animation: 'fade_from_bottom',
+                animationDuration: 200,
+              }}
+            />
+            <Stack.Screen
+              name="apoiar"
+              options={{
+                animation: 'fade_from_bottom',
+                animationDuration: 200,
+              }}
+            />
           </Stack>
         </AppSecurityGate>
       </DatabaseProvider>

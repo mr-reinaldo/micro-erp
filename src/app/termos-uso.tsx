@@ -155,7 +155,7 @@ export default function TermosUsoScreen() {
             </Text>
           </View>
           <Text style={[styles.clauseBody, { color: colors.textSecondary }]}>
-            O aplicativo não possui servidores, anúncios nem rastreadores. Você (empreendedor/MEI) é o único Controlador dos dados dos clientes cadastrados neste celular; os autores e contribuidores open-source não acessam, não tratam e não armazenam suas informações.
+            O aplicativo não possui servidores, anúncios nem rastreadores. Você (empreendedor/MEI) é o único Controlador dos dados dos clientes cadastrados neste celular; os autores e contribuidores open-source não acessam, não tratam e não armazenam suas informações. Caso ative a verificação opcional de atualizações, o aparelho consulta apenas o número da versão pública oficial, sem enviar nenhum dado seu.
           </Text>
 
           <View style={[styles.clauseRow, { marginTop: 14 }]}>
