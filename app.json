@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "micro-erp",
+    "name": "Micro ERP",
     "slug": "micro-erp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,12 +8,19 @@
     "scheme": "microerp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.microerp.app",
+      "buildNumber": "1",
+      "icon": {
+        "light": "./assets/images/icon.png",
+        "dark": "./assets/images/ios-icon-dark.png",
+        "tinted": "./assets/images/ios-icon-tinted.png"
+      }
     },
     "android": {
       "package": "com.microerp.app",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0A4650",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -29,9 +36,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#06252B",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 200
         }
       ],
       [
@@ -47,7 +54,22 @@
           "configureAndroidBackup": true,
           "faceIDPermission": "Permitir o uso do Face ID para proteger os dados armazenados no Micro ERP."
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Permitir o acesso à câmera para escanear códigos de barras de produtos.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Permitir o uso do Face ID ou biometria para desbloquear seu livro de registros no Micro ERP."
+        }
+      ],
+      "expo-sharing",
+      "./plugins/withDisableAutoBackup"
     ],
     "experiments": {
       "typedRoutes": true,
