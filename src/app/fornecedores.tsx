@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,49 +7,42 @@ import {
   TextInput,
   TouchableOpacity,
   RefreshControl,
-  useColorScheme,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { eq, isNull, and, like, or } from 'drizzle-orm';
-import {
-  ArrowLeft,
-  Search,
-  Truck,
-  Plus,
-  Phone,
-  Trash2,
-  Edit2,
-  QrCode,
-  User,
-} from 'lucide-react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useDatabase } from '@/database';
-import { fornecedores } from '@/database/schema';
+import { FornecedorRepository } from '@/repositories/fornecedor.repository';
 import type { Fornecedor } from '@/database/types';
-import { formatDocument } from '@/utils/document';
-import { formatPhone } from '@/utils/phone';
-import { nowISO } from '@/utils/date';
-import { Colors, Shadows } from '@/constants/theme';
+import { formatDocument, isValidDocument } from '@/utils/document';
+import { formatPhone, isValidPhone } from '@/utils/phone';
+import { AppIcon } from '@/components/brand/AppIcon';
+import { Radius, Shadows, TabularNums } from '@/constants/theme';
 import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { useAppTheme } from '@/hooks/use-app-theme';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { SearchToolbar } from '@/components/ui/search-toolbar';
 import { AppModal } from '@/components/ui/app-modal';
 import { AppButton } from '@/components/ui/app-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { DocumentInput, PhoneInput } from '@/components/ui/masked-inputs';
 
+const PAGE_SIZE = 60;
+
 export default function FornecedoresScreen() {
   const db = useDatabase();
   const router = useRouter();
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-  const { topInset } = useAppSafeArea();
+  const { colors } = useAppTheme();
+  const { bottomInset } = useAppSafeArea();
 
   const [lista, setLista] = useState<Fornecedor[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busca, setBusca] = useState('');
+  const [buscaDebounced, setBuscaDebounced] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Modal
   const [modalAberto, setModalAberto] = useState(false);
   const [editando, setEditando] = useState<Fornecedor | null>(null);
   const [nome, setNome] = useState('');
@@ -57,40 +50,58 @@ export default function FornecedoresScreen() {
   const [telefone, setTelefone] = useState('');
   const [documento, setDocumento] = useState('');
   const [chavePix, setChavePix] = useState('');
+  const [observacoes, setObservacoes] = useState('');
   const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    if (busca === '') {
+      setBuscaDebounced('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setBuscaDebounced(busca);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [busca]);
 
   const carregarFornecedores = useCallback(async () => {
     try {
-      const conditions = [isNull(fornecedores.deletedAt)];
-
-      if (busca.trim()) {
-        const termo = `%${busca.trim()}%`;
-        conditions.push(
-          or(
-            like(fornecedores.nome, termo),
-            like(fornecedores.contatoNome, termo),
-            like(fornecedores.documento, termo)
-          )!
-        );
-      }
-
-      const rows = await db
-        .select()
-        .from(fornecedores)
-        .where(and(...conditions));
-
+      const repo = new FornecedorRepository(db);
+      const rows = await repo.listar({ query: buscaDebounced, limit: PAGE_SIZE, offset: 0 });
       setLista(rows);
+      setHasMore(rows.length === PAGE_SIZE);
     } catch (err) {
       console.error('[Fornecedores] Erro ao carregar:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [db, busca]);
+  }, [db, buscaDebounced]);
 
-  React.useEffect(() => {
-    carregarFornecedores();
-  }, [carregarFornecedores]);
+  useFocusEffect(
+    useCallback(() => {
+      carregarFornecedores();
+    }, [carregarFornecedores]),
+  );
+
+  const carregarMais = async () => {
+    if (!hasMore || loadingMore || loading) return;
+    try {
+      setLoadingMore(true);
+      const repo = new FornecedorRepository(db);
+      const mais = await repo.listar({
+        query: buscaDebounced,
+        limit: PAGE_SIZE,
+        offset: lista.length,
+      });
+      setLista((prev) => [...prev, ...mais]);
+      setHasMore(mais.length === PAGE_SIZE);
+    } catch {
+      // ignora erro secundário
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -104,6 +115,7 @@ export default function FornecedoresScreen() {
     setTelefone('');
     setDocumento('');
     setChavePix('');
+    setObservacoes('');
     setModalAberto(true);
   };
 
@@ -114,45 +126,46 @@ export default function FornecedoresScreen() {
     setTelefone(forn.telefone ?? '');
     setDocumento(forn.documento ?? '');
     setChavePix(forn.chavePix ?? '');
+    setObservacoes(forn.observacoes ?? '');
     setModalAberto(true);
   };
 
   const salvarFornecedor = async () => {
     if (!nome.trim()) {
-      Alert.alert('Validação', 'Por favor, informe a razão social ou nome fantasia.');
+      Alert.alert('Atenção', 'Informe o nome da empresa ou fornecedor.');
+      return;
+    }
+    if (documento.trim() && !isValidDocument(documento)) {
+      Alert.alert('Documento Inválido', 'Confira os dígitos do CNPJ ou CPF informado.');
+      return;
+    }
+    if (telefone.trim() && !isValidPhone(telefone)) {
+      Alert.alert('Telefone Inválido', 'Informe um DDD e número de telefone válido (10 ou 11 dígitos).');
       return;
     }
 
     try {
       setSalvando(true);
-      const agora = nowISO();
+      const repo = new FornecedorRepository(db);
 
       if (editando) {
-        await db
-          .update(fornecedores)
-          .set({
-            nome: nome.trim(),
-            contatoNome: contatoNome.trim() || null,
-            telefone: telefone.trim() || null,
-            documento: documento.trim() || null,
-            chavePix: chavePix.trim() || null,
-            updatedAt: agora,
-          })
-          .where(eq(fornecedores.id, editando.id));
-
-        Alert.alert('Sucesso', 'Fornecedor atualizado com sucesso!');
-      } else {
-        await db.insert(fornecedores).values({
+        await repo.atualizar(editando.id, {
           nome: nome.trim(),
           contatoNome: contatoNome.trim() || null,
           telefone: telefone.trim() || null,
           documento: documento.trim() || null,
           chavePix: chavePix.trim() || null,
-          createdAt: agora,
-          updatedAt: agora,
+          observacoes: observacoes.trim() || null,
         });
-
-        Alert.alert('Sucesso', 'Fornecedor cadastrado com sucesso!');
+      } else {
+        await repo.criar({
+          nome: nome.trim(),
+          contatoNome: contatoNome.trim() || undefined,
+          telefone: telefone.trim() || undefined,
+          documento: documento.trim() || undefined,
+          chavePix: chavePix.trim() || undefined,
+          observacoes: observacoes.trim() || undefined,
+        });
       }
 
       setModalAberto(false);
@@ -165,17 +178,15 @@ export default function FornecedoresScreen() {
   };
 
   const confirmarExclusao = (forn: Fornecedor) => {
-    Alert.alert('Excluir Fornecedor', `Deseja remover "${forn.nome}"?`, [
+    Alert.alert('Remover Fornecedor', `Deseja remover "${forn.nome}"?`, [
       { text: 'Cancelar', style: 'cancel' },
       {
-        text: 'Excluir',
+        text: 'Remover',
         style: 'destructive',
         onPress: async () => {
           try {
-            await db
-              .update(fornecedores)
-              .set({ deletedAt: nowISO() })
-              .where(eq(fornecedores.id, forn.id));
+            const repo = new FornecedorRepository(db);
+            await repo.softDelete(forn.id);
             carregarFornecedores();
           } catch (err: any) {
             Alert.alert('Erro ao excluir', err.message ?? String(err));
@@ -186,74 +197,41 @@ export default function FornecedoresScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset + 4 }]}>
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          style={[styles.backBtn, { backgroundColor: colors.backgroundElement }]}
-          activeOpacity={0.7}
-          onPress={() => router.back()}
-        >
-          <ArrowLeft size={20} color={colors.text} />
-        </TouchableOpacity>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader
+        title="Fornecedores"
+        onBack={() => router.back()}
+        actionLabel="Novo"
+        onAction={abrirModalNovo}
+        noBorder
+      />
 
-        <View style={styles.headerTitleBox}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Fornecedores</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            {lista.length} {lista.length === 1 ? 'fornecedor' : 'fornecedores'}
-          </Text>
-        </View>
-
-        {lista.length > 0 ? (
-          <TouchableOpacity
-            style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
-            activeOpacity={0.75}
-            onPress={abrirModalNovo}
-          >
-            <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
-            <Text style={styles.newBtnText}>Novo</Text>
-          </TouchableOpacity>
-        ) : null}
+      <View style={styles.searchWrap}>
+        <SearchToolbar
+          value={busca}
+          onChangeText={setBusca}
+          placeholder="Buscar por nome do fornecedor, vendedor ou CNPJ..."
+        />
       </View>
 
-      {/* Busca */}
-      <View style={styles.searchContainer}>
-        <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Search size={18} color={colors.textSecondary} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Buscar por razão social, contato ou CNPJ..."
-            placeholderTextColor={colors.textSecondary}
-            value={busca}
-            onChangeText={setBusca}
-          />
-        </View>
-      </View>
-
-      {/* Lista / Empty State */}
       {loading ? (
         <LoadingState message="Carregando fornecedores..." />
       ) : lista.length === 0 ? (
         <EmptyState
-          icon={<Truck size={36} color={colors.primary} />}
-          title="Nenhum fornecedor cadastrado"
-          description="Cadastre parceiros e fornecedores para compras e pagamento de faturas."
-          actionTitle="Cadastrar Fornecedor"
-          actionIcon={<Plus size={18} color="#FFFFFF" strokeWidth={2.2} />}
-          onAction={abrirModalNovo}
+          icon={<AppIcon name="fornecedores" size={32} color={colors.primary} accent={colors.accent} />}
+          title={busca.trim() ? 'Nenhum fornecedor encontrado' : 'Nenhum fornecedor cadastrado'}
+          description="Toque em '+ Novo' no topo para cadastrar distribuidoras, representantes e anotações de contato."
         />
       ) : (
         <FlatList
           data={lista}
           keyExtractor={(item) => String(item.id)}
+          onEndReached={carregarMais}
+          onEndReachedThreshold={0.4}
           refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-            />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset + 28 }]}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
             <View
@@ -264,25 +242,21 @@ export default function FornecedoresScreen() {
               ]}
             >
               <View style={styles.cardTop}>
-                <View style={[styles.iconCircle, { backgroundColor: '#FEF3C7' }]}>
-                  <Truck size={20} color="#D97706" strokeWidth={2} />
+                <View style={[styles.iconBox, { backgroundColor: colors.primarySoft }]}>
+                  <AppIcon name="fornecedores" size={20} color={colors.primary} accent={colors.accent} />
                 </View>
 
                 <View style={styles.cardInfo}>
                   <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={1}>
                     {item.nome}
                   </Text>
-                  {item.contatoNome ? (
-                    <View style={styles.contactRow}>
-                      <User size={12} color={colors.textSecondary} />
-                      <Text style={[styles.contactText, { color: colors.textSecondary }]}>
-                        {item.contatoNome}
-                      </Text>
-                    </View>
-                  ) : null}
-                  {item.documento ? (
-                    <Text style={[styles.docText, { color: colors.textSecondary }]}>
-                      {formatDocument(item.documento)}
+                  <Text style={[styles.cardSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                    {item.contatoNome ? `Contato: ${item.contatoNome}` : 'Fornecedor comercial'}
+                    {item.documento ? ` · ${formatDocument(item.documento)}` : ''}
+                  </Text>
+                  {item.observacoes ? (
+                    <Text style={[styles.cardObs, { color: colors.textMuted }]} numberOfLines={1}>
+                      {item.observacoes}
                     </Text>
                   ) : null}
                 </View>
@@ -290,106 +264,127 @@ export default function FornecedoresScreen() {
                 <View style={styles.cardActions}>
                   <TouchableOpacity
                     style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
-                    activeOpacity={0.7}
+                    activeOpacity={0.72}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                     onPress={() => abrirModalEditar(item)}
                   >
-                    <Edit2 size={16} color={colors.primary} />
+                    <AppIcon name="editar" size={15} color={colors.text} accent={colors.accent} />
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
-                    activeOpacity={0.7}
+                    style={[styles.iconActionBtn, { backgroundColor: colors.dangerSoft }]}
+                    activeOpacity={0.72}
+                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                     onPress={() => confirmarExclusao(item)}
                   >
-                    <Trash2 size={16} color={colors.danger} />
+                    <AppIcon name="excluir" size={15} color={colors.danger} accent={colors.danger} />
                   </TouchableOpacity>
                 </View>
               </View>
 
-              {(item.telefone || item.chavePix) && (
-                <>
-                  <View style={[styles.divider, { backgroundColor: colors.border }]} />
-                  <View style={styles.cardBottom}>
-                    {item.telefone ? (
-                      <View style={styles.bottomItem}>
-                        <Phone size={13} color={colors.primary} />
-                        <Text style={[styles.bottomText, { color: colors.text }]}>
-                          {formatPhone(item.telefone)}
-                        </Text>
-                      </View>
-                    ) : null}
-
-                    {item.chavePix ? (
-                      <View style={styles.bottomItem}>
-                        <QrCode size={13} color="#16A34A" />
-                        <Text style={[styles.bottomText, { color: colors.text }]} numberOfLines={1}>
-                          Pix: {item.chavePix}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </>
-              )}
+              {item.telefone || item.chavePix ? (
+                <View style={[styles.cardBottom, { borderTopColor: colors.border }]}>
+                  {item.telefone ? (
+                    <Text style={[styles.bottomMeta, TabularNums, { color: colors.text }]}>
+                      Tel: {formatPhone(item.telefone)}
+                    </Text>
+                  ) : null}
+                  {item.chavePix ? (
+                    <Text
+                      style={[styles.bottomMeta, { color: colors.primary }]}
+                      numberOfLines={1}
+                    >
+                      Pix: {item.chavePix}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           )}
         />
       )}
 
-      {/* Modal Criar/Editar com AppModal para respeitar os botões do Android */}
       <AppModal
         visible={modalAberto}
         onClose={() => setModalAberto(false)}
         title={editando ? 'Editar Fornecedor' : 'Novo Fornecedor'}
-        subtitle="Dados cadastrais e chave de pagamento"
+        subtitle="Guarde o contato de quem vende mercadoria para você"
+        closeOnBackdrop={false}
       >
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Razão Social / Nome Fantasia *</Text>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+          Nome da Empresa ou Fornecedor *
+        </Text>
         <TextInput
-          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-          placeholder="Ex: Distribuidora Central Ltda"
-          placeholderTextColor={colors.textSecondary}
+          style={[
+            styles.input,
+            { color: colors.text, backgroundColor: colors.backgroundElement, borderColor: colors.border },
+          ]}
+          placeholder="Ex: Distribuidora Central"
+          placeholderTextColor={colors.textMuted}
           value={nome}
           onChangeText={setNome}
         />
 
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome do Contato / Vendedor</Text>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+          Nome do Vendedor / Representante
+        </Text>
         <TextInput
-          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-          placeholder="Ex: Carlos Representante"
-          placeholderTextColor={colors.textSecondary}
+          style={[
+            styles.input,
+            { color: colors.text, backgroundColor: colors.backgroundElement, borderColor: colors.border },
+          ]}
+          placeholder="Ex: Roberto"
+          placeholderTextColor={colors.textMuted}
           value={contatoNome}
           onChangeText={setContatoNome}
         />
 
         <DocumentInput
-          label="CNPJ ou CPF do Fornecedor"
+          label="CNPJ ou CPF"
+          placeholder="00.000.000/0000-00"
           value={documento}
-          onChangeDocument={(limpo) => setDocumento(limpo)}
+          onChangeDocument={(_l, formatado) => setDocumento(formatado)}
         />
 
         <PhoneInput
-          label="Telefone / WhatsApp"
           value={telefone}
-          onChangePhone={(limpo) => setTelefone(limpo)}
+          onChangePhone={(_l, formatado) => setTelefone(formatado)}
         />
 
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Chave Pix para Pagamento</Text>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+          Chave Pix do Fornecedor (Opcional)
+        </Text>
         <TextInput
-          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-          placeholder="Ex: financeiro@distribuidora.com.br"
-          placeholderTextColor={colors.textSecondary}
+          style={[
+            styles.input,
+            { color: colors.text, backgroundColor: colors.backgroundElement, borderColor: colors.border },
+          ]}
+          placeholder="Só para você consultar quando for pagar"
+          placeholderTextColor={colors.textMuted}
           value={chavePix}
           onChangeText={setChavePix}
+          autoCapitalize="none"
         />
 
-        <View style={styles.modalActions}>
-          <AppButton
-            title={editando ? 'Atualizar Fornecedor' : 'Cadastrar Fornecedor'}
-            onPress={salvarFornecedor}
-            loading={salvando}
-            variant="primary"
-            size="lg"
-          />
-        </View>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Observações</Text>
+        <TextInput
+          style={[
+            styles.input,
+            { color: colors.text, backgroundColor: colors.backgroundElement, borderColor: colors.border },
+          ]}
+          placeholder="Ex: Prazo de entrega 5 dias · Pedido mínimo"
+          placeholderTextColor={colors.textMuted}
+          value={observacoes}
+          onChangeText={setObservacoes}
+        />
+
+        <AppButton
+          title={editando ? 'Salvar Alterações' : 'Cadastrar Fornecedor'}
+          onPress={salvarFornecedor}
+          loading={salvando}
+          variant="primary"
+          size="lg"
+        />
       </AppModal>
     </View>
   );
@@ -399,104 +394,46 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  searchWrap: {
     paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitleBox: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: 12,
-    gap: 6,
-  },
-  newBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  searchContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
+    marginBottom: 10,
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 32,
-    gap: 12,
+    paddingTop: 2,
+    gap: 10,
   },
   card: {
-    borderRadius: 16,
+    borderRadius: Radius.lg,
     borderWidth: 1,
     padding: 14,
   },
   cardTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
-  iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  iconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardInfo: {
     flex: 1,
     marginLeft: 12,
-    paddingRight: 6,
+    paddingRight: 8,
   },
   cardTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
-  contactRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 3,
-  },
-  contactText: {
+  cardSub: {
     fontSize: 12,
+    marginTop: 2,
   },
-  docText: {
-    fontSize: 12,
+  cardObs: {
+    fontSize: 11,
     marginTop: 2,
   },
   cardActions: {
@@ -504,45 +441,38 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconActionBtn: {
-    width: 32,
-    height: 32,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 10,
-  },
   cardBottom: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
     flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  bottomItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  bottomText: {
+  bottomMeta: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   fieldLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     marginBottom: 6,
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
   },
   input: {
-    borderWidth: 1.2,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: Radius.md,
     height: 48,
     paddingHorizontal: 14,
     fontSize: 15,
     marginBottom: 14,
-  },
-  modalActions: {
-    marginTop: 4,
   },
 });

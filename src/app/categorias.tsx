@@ -7,24 +7,18 @@ import {
   TextInput,
   TouchableOpacity,
   RefreshControl,
-  useColorScheme,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import {
-  ArrowLeft,
-  Plus,
-  Trash2,
-  Edit2,
-  Tag,
-} from 'lucide-react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useDatabase } from '@/database';
-import { CategoriaRepository } from '@/repositories/categoria.repository';
+import { CategoriaRepository, type TipoCategoriaEnum } from '@/repositories/categoria.repository';
 import type { Categoria } from '@/database/types';
-import type { TipoCategoriaEnum } from '@/repositories/categoria.repository';
-import { SelectInput } from '@/components/ui/select-input';
-import { Colors, Shadows } from '@/constants/theme';
+import { AppIcon } from '@/components/brand/AppIcon';
+import { Radius, Shadows } from '@/constants/theme';
 import { useAppSafeArea } from '@/hooks/use-app-safe-area';
+import { useAppTheme } from '@/hooks/use-app-theme';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { SelectInput } from '@/components/ui/select-input';
 import { AppModal } from '@/components/ui/app-modal';
 import { AppButton } from '@/components/ui/app-button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -32,35 +26,33 @@ import { LoadingState } from '@/components/ui/loading-state';
 
 const PALETA_CORES = [
   '#0F6B73', // Verde-petróleo da marca
-  '#2563EB', // Azul
-  '#16A34A', // Verde
-  '#EA580C', // Laranja
-  '#9333EA', // Roxo
-  '#DC2626', // Vermelho
-  '#0D9488', // Teal
+  '#FF7043', // Brasa da marca
+  '#0D7A5F', // Esmeralda
+  '#B86208', // Âmbar
+  '#2563EB', // Azul cobalto
+  '#7C3AED', // Violeta
+  '#C92A42', // Rubi
   '#475569', // Grafite
 ];
 
 const OPCOES_TIPO = [
   { label: 'Produto', value: 'PRODUTO' },
   { label: 'Serviço', value: 'SERVICO' },
-  { label: 'Despesa Operacional', value: 'DESPESA' },
-  { label: 'Receita Diversa', value: 'RECEITA' },
+  { label: 'Gasto / Conta', value: 'DESPESA' },
+  { label: 'Entrada Extra', value: 'RECEITA' },
 ];
 
 export default function CategoriasScreen() {
   const db = useDatabase();
   const router = useRouter();
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-  const { topInset } = useAppSafeArea();
+  const { colors } = useAppTheme();
+  const { bottomInset } = useAppSafeArea();
 
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState<string>('TODOS');
 
-  // Modal
   const [modalAberto, setModalAberto] = useState(false);
   const [categoriaEditando, setCategoriaEditando] = useState<Categoria | null>(null);
   const [nome, setNome] = useState('');
@@ -72,7 +64,7 @@ export default function CategoriasScreen() {
     try {
       const repo = new CategoriaRepository(db);
       const lista = await repo.listar(
-        filtroTipo === 'TODOS' ? undefined : (filtroTipo as TipoCategoriaEnum)
+        filtroTipo === 'TODOS' ? undefined : (filtroTipo as TipoCategoriaEnum),
       );
       setCategorias(lista);
     } catch (err) {
@@ -83,9 +75,11 @@ export default function CategoriasScreen() {
     }
   }, [db, filtroTipo]);
 
-  React.useEffect(() => {
-    carregarCategorias();
-  }, [carregarCategorias]);
+  useFocusEffect(
+    useCallback(() => {
+      carregarCategorias();
+    }, [carregarCategorias]),
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -110,7 +104,7 @@ export default function CategoriasScreen() {
 
   const salvarCategoria = async () => {
     if (!nome.trim()) {
-      Alert.alert('Validação', 'Por favor, informe o nome da categoria.');
+      Alert.alert('Validação', 'Informe o nome da categoria.');
       return;
     }
 
@@ -124,14 +118,12 @@ export default function CategoriasScreen() {
           tipo,
           corHex: cor,
         });
-        Alert.alert('Sucesso', 'Categoria atualizada com sucesso!');
       } else {
         await repo.criar({
           nome: nome.trim(),
           tipo,
           corHex: cor,
         });
-        Alert.alert('Sucesso', 'Categoria cadastrada com sucesso!');
       }
 
       setModalAberto(false);
@@ -144,10 +136,10 @@ export default function CategoriasScreen() {
   };
 
   const confirmarExclusao = (cat: Categoria) => {
-    Alert.alert('Excluir Categoria', `Deseja remover a categoria "${cat.nome}"?`, [
+    Alert.alert('Remover Categoria', `Deseja remover a categoria "${cat.nome}"?`, [
       { text: 'Cancelar', style: 'cancel' },
       {
-        text: 'Excluir',
+        text: 'Remover',
         style: 'destructive',
         onPress: async () => {
           try {
@@ -169,82 +161,50 @@ export default function CategoriasScreen() {
       case 'SERVICO':
         return 'Serviço';
       case 'DESPESA':
-        return 'Despesa';
+        return 'Gasto / Conta';
       case 'RECEITA':
-        return 'Receita';
+        return 'Entrada Extra';
       default:
         return t;
     }
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topInset + 4 }]}>
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity
-          style={[styles.backBtn, { backgroundColor: colors.backgroundElement }]}
-          activeOpacity={0.7}
-          onPress={() => router.back()}
-        >
-          <ArrowLeft size={20} color={colors.text} />
-        </TouchableOpacity>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <ScreenHeader
+        title="Categorias"
+        onBack={() => router.back()}
+        actionLabel="Nova"
+        onAction={abrirModalNovo}
+        noBorder
+      />
 
-        <View style={styles.headerTitleBox}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Categorias</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            {categorias.length} {categorias.length === 1 ? 'categoria' : 'categorias'}
-          </Text>
-        </View>
-
-        {categorias.length > 0 ? (
-          <TouchableOpacity
-            style={[styles.newBtn, { backgroundColor: colors.primary }, Shadows.button]}
-            activeOpacity={0.75}
-            onPress={abrirModalNovo}
-          >
-            <Plus size={18} color="#FFFFFF" strokeWidth={2.4} />
-            <Text style={styles.newBtnText}>Nova</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {/* Filtro por Tipo */}
       <View style={styles.filterSection}>
         <SelectInput
-          label="Filtrar por Tipo"
+          compact
+          leftIcon="categorias"
           value={filtroTipo}
-          options={[
-            { label: 'Todas as Categorias', value: 'TODOS' },
-            ...OPCOES_TIPO,
-          ]}
+          options={[{ label: 'Todos os Tipos', value: 'TODOS' }, ...OPCOES_TIPO]}
           onSelect={(val) => setFiltroTipo(String(val))}
         />
       </View>
 
-      {/* Lista / Empty State */}
       {loading ? (
         <LoadingState message="Carregando categorias..." />
       ) : categorias.length === 0 ? (
         <EmptyState
-          icon={<Tag size={36} color={colors.primary} />}
+          icon={<AppIcon name="categorias" size={32} color={colors.primary} accent={colors.accent} />}
           title="Nenhuma categoria encontrada"
-          description="Crie categorias para classificar produtos no estoque e despesas no caixa."
-          actionTitle="Criar Categoria"
-          actionIcon={<Plus size={18} color="#FFFFFF" strokeWidth={2.2} />}
-          onAction={abrirModalNovo}
+          description="Toque em '+ Nova' no topo para organizar seus produtos, serviços e despesas."
         />
       ) : (
         <FlatList
           data={categorias}
           keyExtractor={(item) => String(item.id)}
           refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-            />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset + 28 }]}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
             <View
@@ -271,18 +231,20 @@ export default function CategoriasScreen() {
               <View style={styles.cardActions}>
                 <TouchableOpacity
                   style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
-                  activeOpacity={0.7}
+                  activeOpacity={0.72}
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   onPress={() => abrirModalEditar(item)}
                 >
-                  <Edit2 size={16} color={colors.primary} />
+                  <AppIcon name="editar" size={15} color={colors.text} accent={colors.accent} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={[styles.iconActionBtn, { backgroundColor: colors.backgroundElement }]}
-                  activeOpacity={0.7}
+                  style={[styles.iconActionBtn, { backgroundColor: colors.dangerSoft }]}
+                  activeOpacity={0.72}
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                   onPress={() => confirmarExclusao(item)}
                 >
-                  <Trash2 size={16} color={colors.danger} />
+                  <AppIcon name="excluir" size={15} color={colors.danger} accent={colors.danger} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -290,30 +252,34 @@ export default function CategoriasScreen() {
         />
       )}
 
-      {/* Modal Criar/Editar com AppModal para respeitar os botões do Android */}
       <AppModal
         visible={modalAberto}
         onClose={() => setModalAberto(false)}
         title={categoriaEditando ? 'Editar Categoria' : 'Nova Categoria'}
-        subtitle="Organização de itens e transações"
+        subtitle="Ajuda a separar seus produtos, serviços e contas"
+        closeOnBackdrop={false}
       >
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Nome da Categoria *</Text>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Nome da Categoria *</Text>
         <TextInput
-          style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-          placeholder="Ex: Bebidas e Alimentos"
-          placeholderTextColor={colors.textSecondary}
+          style={[
+            styles.input,
+            { color: colors.text, backgroundColor: colors.backgroundElement, borderColor: colors.border },
+          ]}
+          placeholder="Ex: Bebidas, Cosméticos, Contas Fixas..."
+          placeholderTextColor={colors.textMuted}
           value={nome}
           onChangeText={setNome}
         />
 
         <SelectInput
-          label="Tipo da Categoria"
+          label="Serve para organizar o quê?"
+          leftIcon="categorias"
           value={tipo}
           options={OPCOES_TIPO}
           onSelect={(val) => setTipo(val as TipoCategoriaEnum)}
         />
 
-        <Text style={[styles.fieldLabel, { color: colors.text }]}>Cor de Identificação</Text>
+        <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Cor Identificadora</Text>
         <View style={styles.paletteRow}>
           {PALETA_CORES.map((c) => {
             const isSelected = cor === c;
@@ -323,24 +289,23 @@ export default function CategoriasScreen() {
                 style={[
                   styles.paletteColor,
                   { backgroundColor: c },
-                  isSelected && styles.paletteSelected,
+                  isSelected && { borderColor: colors.text, borderWidth: 3 },
                 ]}
                 activeOpacity={0.8}
+                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 onPress={() => setCor(c)}
               />
             );
           })}
         </View>
 
-        <View style={styles.modalActions}>
-          <AppButton
-            title={categoriaEditando ? 'Atualizar Categoria' : 'Cadastrar Categoria'}
-            onPress={salvarCategoria}
-            loading={salvando}
-            variant="primary"
-            size="lg"
-          />
-        </View>
+        <AppButton
+          title={categoriaEditando ? 'Salvar Alterações' : 'Cadastrar Categoria'}
+          onPress={salvarCategoria}
+          loading={salvando}
+          variant="primary"
+          size="lg"
+        />
       </AppModal>
     </View>
   );
@@ -350,75 +315,34 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitleBox: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    marginTop: 1,
-  },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    height: 38,
-    borderRadius: 12,
-    gap: 6,
-  },
-  newBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 13,
-  },
   filterSection: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    marginBottom: 4,
+    marginBottom: 10,
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 32,
+    paddingTop: 2,
     gap: 10,
   },
   categoryCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 14,
+    borderRadius: Radius.lg,
     borderWidth: 1,
-    padding: 12,
+    padding: 14,
   },
   colorBadge: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    marginRight: 12,
+    width: 14,
+    height: 36,
+    borderRadius: 6,
   },
   catInfo: {
     flex: 1,
+    marginLeft: 12,
   },
   catName: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   catTipo: {
     fontSize: 12,
@@ -429,20 +353,22 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconActionBtn: {
-    width: 32,
-    height: 32,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   fieldLabel: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
     marginBottom: 6,
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
   },
   input: {
-    borderWidth: 1.2,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderRadius: Radius.md,
     height: 48,
     paddingHorizontal: 14,
     fontSize: 15,
@@ -450,21 +376,13 @@ const styles = StyleSheet.create({
   },
   paletteRow: {
     flexDirection: 'row',
-    gap: 12,
-    marginVertical: 10,
     flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 20,
   },
   paletteColor: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  paletteSelected: {
-    borderWidth: 3,
-    borderColor: '#0F6B73',
-    transform: [{ scale: 1.15 }],
-  },
-  modalActions: {
-    marginTop: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
   },
 });
