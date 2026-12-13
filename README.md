@@ -8,6 +8,7 @@
 **Livro de Registros Comercial e Financeiro 100% Local-First e Open-Source** para MEI, autônomos, pequenos comércios, oficinas e prestadores de serviço.
 
 - **Página do Usuário (GitHub Pages):** https://mr-reinaldo.github.io/micro-erp/
+- **Apoiar via Pix:** https://mr-reinaldo.github.io/micro-erp/apoiar.html
 - **Política de Privacidade:** https://mr-reinaldo.github.io/micro-erp/politica-privacidade.html
 - **Termos de Uso:** https://mr-reinaldo.github.io/micro-erp/termos-de-uso.html
 - **Downloads Android (APK / AAB):** https://github.com/mr-reinaldo/micro-erp/releases
@@ -44,6 +45,15 @@ Toda a documentação interna de arquitetura, segurança e automação foi separ
 - [**Segurança e LGPD**](./documentation/SEGURANCA_E_LGPD.md) — modelo OWASP MASVS, gestão de chave, portão biométrico *fail-closed*, sanitização de backups/CSV e controles LGPD.
 - [**CI/CD e Releases**](./documentation/CI_CD_E_RELEASES.md) — pipelines GitHub Actions, SHA pinning, geração de APK/AAB e política do Dependabot.
 - [**Política de Segurança**](./SECURITY.md) · [**Guia de Contribuição**](./CONTRIBUTING.md) · [**Código de Conduta**](./CODE_OF_CONDUCT.md)
+
+---
+
+## Apoie o Desenvolvedor (Pix)
+
+O **Micro ERP** é gratuito, sem anúncios e sem mensalidade. Caso o projeto ajude o seu negócio ou comunidade, você pode contribuir voluntariamente via Pix:
+
+- **Página com QR Code e valor sugerido:** https://mr-reinaldo.github.io/micro-erp/apoiar.html
+- **Chave Aleatória Pix:** `706e1268-cdc2-4eb2-b766-95e86fcb9518`
 
 ---
 

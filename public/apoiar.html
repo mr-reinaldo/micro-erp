@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apoiar o Projeto via Pix — Micro ERP</title>
+  <meta name="description" content="Apoie o desenvolvimento gratuito do Micro ERP através de uma contribuição voluntária via Pix." />
+  <style>
+    :root {
+      --bg: #F4F7F7;
+      --surface: #FFFFFF;
+      --surface-soft: #E3F1F2;
+      --border: #DAE5E7;
+      --primary: #0F6B73;
+      --accent: #FF7043;
+      --text: #0B1B1E;
+      --text-secondary: #52666A;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1115;
+        --surface: #131C22;
+        --surface-soft: #112F33;
+        --border: #23323B;
+        --primary: #2DD4BF;
+        --accent: #FB923C;
+        --text: #F8FAFC;
+        --text-secondary: #94A3B8;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 20px 16px 48px;
+    }
+
+    .container { max-width: 720px; margin: 0 auto; }
+
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding: 6px 4px;
+    }
+
+    .brand { font-size: 16px; font-weight: 800; color: var(--primary); text-decoration: none; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13.5px; font-weight: 600; }
+    .nav-links a { color: var(--text-secondary); text-decoration: none; }
+    .nav-links a:hover { color: var(--primary); text-decoration: underline; }
+
+    header {
+      background: linear-gradient(135deg, #06252B 0%, #0A4650 100%);
+      color: #FFFFFF;
+      padding: 28px 24px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(6, 37, 43, 0.14);
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
+    header p { color: rgba(255, 255, 255, 0.9); font-size: 15px; }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    select, input {
+      width: 100%;
+      height: 46px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 0 12px;
+      font-size: 15px;
+      margin-bottom: 14px;
+    }
+
+    .qr-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 12px 0 18px;
+    }
+
+    .qr-box {
+      background: #FFFFFF;
+      padding: 14px;
+      border-radius: 16px;
+      border: 1px solid #DAE5E7;
+      margin-bottom: 12px;
+    }
+
+    .qr-status {
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+      color: var(--text);
+    }
+
+    .qr-recipient {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button {
+      flex: 1;
+      min-width: 190px;
+      height: 46px;
+      border-radius: 12px;
+      border: none;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 0 16px;
+    }
+
+    .btn-primary {
+      background-color: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .btn-outline {
+      background-color: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .key-box {
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      word-break: break-all;
+      margin-bottom: 12px;
+    }
+
+    .code-preview {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      word-break: break-all;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 12px;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 24px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <nav aria-label="Navegação">
+      <a class="brand" href="./index.html">Micro ERP · Início</a>
+      <div class="nav-links">
+        <a href="./apoiar.html">Apoiar via Pix</a>
+        <a href="./politica-privacidade.html">Privacidade</a>
+        <a href="./termos-de-uso.html">Termos de Uso</a>
+        <a href="https://github.com/mr-reinaldo/micro-erp">Projeto</a>
+      </div>
+    </nav>
+
+    <header>
+      <span class="badge">Contribuição Voluntária · Pix</span>
+      <h1>Apoie o Micro ERP</h1>
+      <p>O aplicativo é gratuito, sem propagandas e sem mensalidade. Se ele ajuda no seu dia a dia, você pode contribuir com qualquer valor para incentivar novas melhorias.</p>
+    </header>
+
+    <section class="card">
+      <label for="amountPreset">Escolha o valor do apoio</label>
+      <select id="amountPreset">
+        <option value="0">Valor livre (escolher no aplicativo do seu banco)</option>
+        <option value="500">R$ 5,00 — Um café para o desenvolvedor</option>
+        <option value="1500">R$ 15,00 — Apoio ao projeto</option>
+        <option value="3000">R$ 30,00 — Incentivo à manutenção</option>
+        <option value="5000">R$ 50,00 — Parceiro do Micro ERP</option>
+        <option value="custom">Digitar outro valor</option>
+      </select>
+
+      <div id="customWrap" style="display:none;">
+        <label for="customAmount">Digite o valor em reais (ex.: 20,00)</label>
+        <input id="customAmount" type="text" inputmode="decimal" value="20,00" placeholder="20,00" />
+      </div>
+
+      <div class="qr-wrap">
+        <div class="qr-box" id="qrMount" aria-label="QR Code Pix"></div>
+        <div class="qr-status" id="qrCaption">QR Code de valor livre — escolha o valor no app do seu banco</div>
+        <div class="qr-recipient">Recebedor: José Reinaldo · São Paulo</div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-primary" id="copyPayloadBtn" type="button">Copiar Pix Copia e Cola</button>
+      </div>
+
+      <div class="code-preview" id="payloadPreview"></div>
+    </section>
+
+    <section class="card">
+      <label>Chave Pix Aleatória</label>
+      <div class="key-box" id="pixKeyBox">706e1268-cdc2-4eb2-b766-95e86fcb9518</div>
+      <div class="btn-row">
+        <button class="btn-outline" id="copyKeyBtn" type="button">Copiar Chave Pix</button>
+      </div>
+    </section>
+
+    <footer>
+      <p>Contribuição 100% voluntária. O uso do Micro ERP continua gratuito para todos.</p>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var PIX_KEY = "706e1268-cdc2-4eb2-b766-95e86fcb9518";
+      var PIX_NAME = "Jose Reinaldo da Silva Co";
+      var PIX_CITY = "SAO PAULO";
+      var PIX_TXID = "OJZf0tQeSp";
+
+      function tlv(id, val) {
+        return id + String(val.length).padStart(2, "0") + val;
+      }
+
+      function crc16(str) {
+        var crc = 0xffff;
+        for (var i = 0; i < str.length; i++) {
+          crc ^= str.charCodeAt(i) << 8;
+          for (var b = 0; b < 8; b++) {
+            crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+          }
+        }
+        return crc.toString(16).toUpperCase().padStart(4, "0");
+      }
+
+      function buildPix(cents) {
+        var mai = tlv("00", "BR.GOV.BCB.PIX") + tlv("01", PIX_KEY);
+        var amt = cents > 0 ? tlv("54", (cents / 100).toFixed(2)) : "";
+        var base =
+          tlv("00", "01") +
+          tlv("26", mai) +
+          tlv("52", "0000") +
+          tlv("53", "986") +
+          amt +
+          tlv("58", "BR") +
+          tlv("59", PIX_NAME) +
+          tlv("60", PIX_CITY) +
+          tlv("62", tlv("05", PIX_TXID)) +
+          "6304";
+        return base + crc16(base);
+      }
+
+      var SPECS = [
+        { v: 1, ec: 7, g1b: 1, g1d: 19, g2b: 0, g2d: 0, al: [] },
+        { v: 2, ec: 10, g1b: 1, g1d: 34, g2b: 0, g2d: 0, al: [6, 18] },
+        { v: 3, ec: 15, g1b: 1, g1d: 55, g2b: 0, g2d: 0, al: [6, 22] },
+        { v: 4, ec: 20, g1b: 1, g1d: 80, g2b: 0, g2d: 0, al: [6, 26] },
+        { v: 5, ec: 26, g1b: 1, g1d: 108, g2b: 0, g2d: 0, al: [6, 30] },
+        { v: 6, ec: 18, g1b: 2, g1d: 68, g2b: 0, g2d: 0, al: [6, 34] },
+        { v: 7, ec: 20, g1b: 2, g1d: 78, g2b: 0, g2d: 0, al: [6, 22, 38] },
+        { v: 8, ec: 24, g1b: 2, g1d: 97, g2b: 0, g2d: 0, al: [6, 24, 42] },
+        { v: 9, ec: 30, g1b: 2, g1d: 116, g2b: 0, g2d: 0, al: [6, 26, 46] },
+        { v: 10, ec: 18, g1b: 2, g1d: 68, g2b: 2, g2d: 69, al: [6, 28, 50] },
+        { v: 11, ec: 20, g1b: 4, g1d: 81, g2b: 0, g2d: 0, al: [6, 30, 54] },
+        { v: 12, ec: 24, g1b: 2, g1d: 92, g2b: 2, g2d: 93, al: [6, 32, 58] }
+      ];
+
+      var EXP = new Uint8Array(512);
+      var LOG = new Uint8Array(256);
+      (function () {
+        var x = 1;
+        for (var i = 0; i < 255; i++) {
+          EXP[i] = x;
+          LOG[x] = i;
+          x <<= 1;
+          if (x & 0x100) x ^= 0x11d;
+        }
+        for (var j = 255; j < 512; j++) EXP[j] = EXP[j - 255];
+      })();
+
+      function gfMul(a, b) {
+        return a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]];
+      }
+
+      function rsEc(data, ecCount) {
+        var poly = [1];
+        for (var i = 0; i < ecCount; i++) {
+          var next = new Array(poly.length + 1).fill(0);
+          var f = EXP[i];
+          for (var j = 0; j < poly.length; j++) {
+            next[j] ^= poly[j];
+            next[j + 1] ^= gfMul(poly[j], f);
+          }
+          poly = next;
+        }
+        var res = new Array(ecCount).fill(0);
+        for (var k = 0; k < data.length; k++) {
+          var fac = data[k] ^ res[0];
+          res.shift();
+          res.push(0);
+          if (fac !== 0) {
+            for (var m = 0; m < ecCount; m++) res[m] ^= gfMul(poly[m + 1], fac);
+          }
+        }
+        return res;
+      }
+
+      function encodeQrMatrix(text) {
+        var bytes = new TextEncoder().encode(text);
+        var spec = SPECS.find(function (s) {
+          var cap = s.g1b * s.g1d + s.g2b * s.g2d;
+          var hb = s.v >= 10 ? 20 : 12;
+          return bytes.length * 8 + hb <= cap * 8;
+        });
+        var totalData = spec.g1b * spec.g1d + spec.g2b * spec.g2d;
+        var bits = [];
+        function push(val, len) {
+          for (var i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+        }
+        push(4, 4);
+        push(bytes.length, spec.v >= 10 ? 16 : 8);
+        for (var i = 0; i < bytes.length; i++) push(bytes[i], 8);
+        var rem = totalData * 8 - bits.length;
+        for (var r = 0; r < Math.min(4, rem); r++) bits.push(0);
+        while (bits.length % 8 !== 0) bits.push(0);
+        var db = [];
+        for (var b = 0; b < bits.length; b += 8) {
+          var byte = 0;
+          for (var k = 0; k < 8; k++) byte = (byte << 1) | bits[b + k];
+          db.push(byte);
+        }
+        var pi = 0;
+        while (db.length < totalData) {
+          db.push(pi % 2 === 0 ? 0xec : 0x11);
+          pi++;
+        }
+        var dBlocks = [];
+        var eBlocks = [];
+        var off = 0;
+        for (var g1 = 0; g1 < spec.g1b; g1++) {
+          var sl1 = db.slice(off, off + spec.g1d);
+          dBlocks.push(sl1);
+          eBlocks.push(rsEc(sl1, spec.ec));
+          off += spec.g1d;
+        }
+        for (var g2 = 0; g2 < spec.g2b; g2++) {
+          var sl2 = db.slice(off, off + spec.g2d);
+          dBlocks.push(sl2);
+          eBlocks.push(rsEc(sl2, spec.ec));
+          off += spec.g2d;
+        }
+        var cw = [];
+        var maxD = Math.max(spec.g1d, spec.g2d);
+        for (var col = 0; col < maxD; col++) {
+          for (var bi = 0; bi < dBlocks.length; bi++) {
+            if (col < dBlocks[bi].length) cw.push(dBlocks[bi][col]);
+          }
+        }
+        for (var ec = 0; ec < spec.ec; ec++) {
+          for (var bj = 0; bj < eBlocks.length; bj++) cw.push(eBlocks[bj][ec]);
+        }
+
+        var size = spec.v * 4 + 17;
+        var base = Array.from({ length: size }, function () { return new Array(size).fill(false); });
+        var res = Array.from({ length: size }, function () { return new Array(size).fill(false); });
+        function fix(rr, cc, val) {
+          if (rr >= 0 && rr < size && cc >= 0 && cc < size) {
+            base[rr][cc] = val;
+            res[rr][cc] = true;
+          }
+        }
+        function finder(top, left) {
+          for (var rr = -1; rr <= 7; rr++) {
+            for (var cc = -1; cc <= 7; cc++) {
+              var tr = top + rr, tc = left + cc;
+              if (tr < 0 || tr >= size || tc < 0 || tc >= size) continue;
+              var bd = rr === -1 || rr === 7 || cc === -1 || cc === 7;
+              var blk = !bd && (rr === 0 || rr === 6 || cc === 0 || cc === 6 || (rr >= 2 && rr <= 4 && cc >= 2 && cc <= 4));
+              fix(tr, tc, blk);
+            }
+          }
+        }
+        finder(0, 0);
+        finder(0, size - 7);
+        finder(size - 7, 0);
+        spec.al.forEach(function (ar) {
+          spec.al.forEach(function (ac) {
+            if (res[ar][ac]) return;
+            for (var dr = -2; dr <= 2; dr++) {
+              for (var dc = -2; dc <= 2; dc++) {
+                fix(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+              }
+            }
+          });
+        });
+        for (var ti = 8; ti < size - 8; ti++) {
+          fix(6, ti, ti % 2 === 0);
+          fix(ti, 6, ti % 2 === 0);
+        }
+        fix(spec.v * 4 + 9, 8, true);
+        for (var fi = 0; fi < 9; fi++) {
+          if (fi !== 6) {
+            res[8][fi] = true;
+            res[fi][8] = true;
+          }
+        }
+        for (var fj = 0; fj < 8; fj++) {
+          res[8][size - 1 - fj] = true;
+          if (fj < 7) res[size - 1 - fj][8] = true;
+        }
+        if (spec.v >= 7) {
+          var vd = spec.v << 12;
+          for (var vi = 17; vi >= 12; vi--) if (vd & (1 << vi)) vd ^= 0x1f25 << (vi - 12);
+          var vb = (spec.v << 12) | vd;
+          for (var vk = 0; vk < 18; vk++) {
+            var bit = ((vb >>> vk) & 1) === 1;
+            var va = Math.floor(vk / 3), vc = vk % 3;
+            fix(va, size - 11 + vc, bit);
+            fix(size - 11 + vc, va, bit);
+          }
+        }
+
+        function fmtInfo(mask) {
+          var d0 = (1 << 3) | mask;
+          var dd = d0 << 10;
+          for (var i = 14; i >= 10; i--) if (dd & (1 << i)) dd ^= 0x537 << (i - 10);
+          return ((d0 << 10) | dd) ^ 0x5412;
+        }
+
+        function tryMask(mask) {
+          var mod = base.map(function (row) { return row.slice(); });
+          var idx = 0, up = true, tot = cw.length * 8;
+          for (var rc = size - 1; rc >= 1; rc -= 2) {
+            if (rc === 6) rc = 5;
+            for (var st = 0; st < size; st++) {
+              var row = up ? size - 1 - st : st;
+              for (var dc = 0; dc < 2; dc++) {
+                var col = rc - dc;
+                if (res[row][col]) continue;
+                var bt = false;
+                if (idx < tot) {
+                  bt = ((cw[idx >>> 3] >>> (7 - (idx & 7))) & 1) === 1;
+                  idx++;
+                }
+                var mk =
+                  mask === 0 ? (row + col) % 2 === 0 :
+                  mask === 1 ? row % 2 === 0 :
+                  mask === 2 ? col % 3 === 0 :
+                  mask === 3 ? (row + col) % 3 === 0 :
+                  mask === 4 ? (Math.floor(row / 2) + Math.floor(col / 3)) % 2 === 0 :
+                  mask === 5 ? ((row * col) % 2) + ((row * col) % 3) === 0 :
+                  mask === 6 ? (((row * col) % 2) + ((row * col) % 3)) % 2 === 0 :
+                  (((row + col) % 2) + ((row * col) % 3)) % 2 === 0;
+                mod[row][col] = mk ? !bt : bt;
+              }
+            }
+            up = !up;
+          }
+          var fmt = fmtInfo(mask);
+          for (var i = 0; i < 15; i++) {
+            var fb = ((fmt >>> i) & 1) === 1;
+            if (i < 6) mod[i][8] = fb;
+            else if (i < 8) mod[i + 1][8] = fb;
+            else mod[size - 15 + i][8] = fb;
+            if (i < 8) mod[8][size - 1 - i] = fb;
+            else if (i < 9) mod[8][7] = fb;
+            else mod[8][14 - i] = fb;
+          }
+          return mod;
+        }
+
+        function penalty(m) {
+          var p = 0, dark = 0;
+          for (var r = 0; r < size; r++) {
+            var rc = m[r][0], rl = 1;
+            for (var c = 1; c < size; c++) {
+              if (m[r][c] === rc) rl++;
+              else { if (rl >= 5) p += rl - 2; rc = m[r][c]; rl = 1; }
+            }
+            if (rl >= 5) p += rl - 2;
+          }
+          for (var c2 = 0; c2 < size; c2++) {
+            var cc = m[0][c2], cl = 1;
+            for (var r2 = 1; r2 < size; r2++) {
+              if (m[r2][c2] === cc) cl++;
+              else { if (cl >= 5) p += cl - 2; cc = m[r2][c2]; cl = 1; }
+            }
+            if (cl >= 5) p += cl - 2;
+          }
+          for (var r3 = 0; r3 < size; r3++) {
+            for (var c3 = 0; c3 < size; c3++) {
+              if (m[r3][c3]) dark++;
+              if (r3 < size - 1 && c3 < size - 1) {
+                var v = m[r3][c3];
+                if (m[r3][c3 + 1] === v && m[r3 + 1][c3] === v && m[r3 + 1][c3 + 1] === v) p += 3;
+              }
+            }
+          }
+          var pct = (dark * 100) / (size * size);
+          p += Math.min(Math.abs(Math.floor(pct / 5) * 5 - 50), Math.abs(Math.ceil(pct / 5) * 5 - 50)) * 2;
+          return p;
+        }
+
+        var best = null, bestP = Infinity;
+        for (var m = 0; m < 8; m++) {
+          var cand = tryMask(m);
+          var sc = penalty(cand);
+          if (sc < bestP) { bestP = sc; best = cand; }
+        }
+        return best;
+      }
+
+      var presetEl = document.getElementById("amountPreset");
+      var customWrap = document.getElementById("customWrap");
+      var customEl = document.getElementById("customAmount");
+      var qrMount = document.getElementById("qrMount");
+      var qrCaption = document.getElementById("qrCaption");
+      var previewEl = document.getElementById("payloadPreview");
+      var copyPayloadBtn = document.getElementById("copyPayloadBtn");
+      var copyKeyBtn = document.getElementById("copyKeyBtn");
+      var currentPayload = "";
+
+      function parseCents() {
+        var val = presetEl.value;
+        if (val !== "custom") return parseInt(val, 10) || 0;
+        var norm = customEl.value.replace(/[^\d.,]/g, "").replace(",", ".");
+        var num = parseFloat(norm);
+        return isFinite(num) && num > 0 ? Math.round(num * 100) : 0;
+      }
+
+      function render() {
+        customWrap.style.display = presetEl.value === "custom" ? "block" : "none";
+        var cents = parseCents();
+        currentPayload = buildPix(cents);
+        previewEl.textContent = currentPayload;
+
+        qrCaption.textContent =
+          cents > 0
+            ? "QR Code pronto no valor de R$ " + (cents / 100).toFixed(2).replace(".", ",")
+            : "QR Code de valor livre — escolha o valor no app do seu banco";
+
+        var mat = encodeQrMatrix(currentPayload);
+        var qz = 4;
+        var total = mat.length + qz * 2;
+        var parts = [];
+        for (var r = 0; r < mat.length; r++) {
+          var start = -1;
+          for (var c = 0; c <= mat.length; c++) {
+            var d = c < mat.length && mat[r][c];
+            if (d && start === -1) start = c;
+            else if (!d && start !== -1) {
+              parts.push("M" + (start + qz) + "," + (r + qz) + "h" + (c - start) + "v1h-" + (c - start) + "z");
+              start = -1;
+            }
+          }
+        }
+        qrMount.innerHTML =
+          '<svg width="216" height="216" viewBox="0 0 ' +
+          total +
+          " " +
+          total +
+          '" xmlns="http://www.w3.org/2000/svg"><path d="' +
+          parts.join("") +
+          '" fill="#06252B" /></svg>';
+      }
+
+      function copyText(txt, btn, originalLabel, okLabel) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(function () {
+            btn.textContent = okLabel;
+            setTimeout(function () { btn.textContent = originalLabel; }, 2200);
+          });
+        }
+      }
+
+      presetEl.addEventListener("change", render);
+      customEl.addEventListener("input", render);
+      copyPayloadBtn.addEventListener("click", function () {
+        copyText(currentPayload, copyPayloadBtn, "Copiar Pix Copia e Cola", "Pix Copia e Cola Copiado!");
+      });
+      copyKeyBtn.addEventListener("click", function () {
+        copyText(PIX_KEY, copyKeyBtn, "Copiar Chave Pix", "Chave Pix Copiada!");
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
