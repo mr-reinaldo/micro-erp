@@ -20,6 +20,12 @@ export function useAppSafeArea() {
     isAndroid ? (isButtonNavigation ? insets.bottom + 12 : 24) : 32
   );
 
+  // Inset inferior seguro para telas e listas gerais fora da TabBar
+  const bottomInset = Math.max(
+    insets.bottom,
+    isAndroid ? (isButtonNavigation ? insets.bottom + 8 : 16) : 20
+  );
+
   // Inset inferior seguro para a Tab Bar principal
   const tabBottomInset = Math.max(
     insets.bottom,
@@ -34,6 +40,7 @@ export function useAppSafeArea() {
     isAndroid,
     isButtonNavigation,
     isGestureNavigation,
+    bottomInset,
     modalBottomInset,
     tabBottomInset,
     topInset,

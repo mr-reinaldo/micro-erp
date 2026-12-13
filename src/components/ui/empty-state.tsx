@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, useColorScheme } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { View, Text, StyleSheet } from 'react-native';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { AppButton } from './app-button';
+import { FadeSlideIn } from './animated-primitives';
 
 interface EmptyStateProps {
   icon: React.ReactNode;
@@ -20,12 +21,19 @@ export function EmptyState({
   onAction,
   actionIcon,
 }: EmptyStateProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { colors } = useAppTheme();
 
   return (
-    <View style={styles.container}>
-      <View style={[styles.iconCircle, { backgroundColor: colors.backgroundElement }]}>
+    <FadeSlideIn duration={240} distance={10} style={styles.container}>
+      <View
+        style={[
+          styles.iconCircle,
+          {
+            backgroundColor: colors.primarySoft,
+            borderColor: colors.primaryBorder,
+          },
+        ]}
+      >
         {icon}
       </View>
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
@@ -42,7 +50,7 @@ export function EmptyState({
           />
         </View>
       ) : null}
-    </View>
+    </FadeSlideIn>
   );
 }
 
@@ -51,31 +59,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
-    paddingVertical: 48,
+    paddingVertical: 44,
   },
   iconCircle: {
     width: 68,
     height: 68,
-    borderRadius: 34,
+    borderRadius: 24,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
   title: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
     letterSpacing: -0.3,
   },
   description: {
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
-    marginBottom: 20,
+    maxWidth: 290,
   },
   actionArea: {
     width: '100%',
     maxWidth: 260,
+    marginTop: 18,
   },
 });

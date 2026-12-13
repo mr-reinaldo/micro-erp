@@ -1,14 +1,15 @@
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   TextInput,
+  TouchableOpacity,
   StyleSheet,
-  useColorScheme,
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { Radius, TabularNums } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import {
   formatCentavosToBRL,
   formatBpsToPercentual,
@@ -18,7 +19,8 @@ import {
   formatDocument,
   isValidDocument,
 } from '@/utils/document';
-import { cleanPhone, formatPhone } from '@/utils/phone';
+import { cleanPhone, formatPhone, isValidPhone } from '@/utils/phone';
+import { addDays, formatDateBR, maskDateBR, parseBRDateToYMD, todayYMD } from '@/utils/date';
 
 // ----------------------------------------------------------------------------
 // 1. CURRENCY INPUT (Moeda sem floats, estritamente em Centavos Inteiros)
@@ -31,7 +33,9 @@ interface CurrencyInputProps {
   placeholder?: string;
   disabled?: boolean;
   error?: string;
+  helperText?: string;
   containerStyle?: StyleProp<ViewStyle>;
+  large?: boolean;
 }
 
 export function CurrencyInput({
@@ -41,13 +45,13 @@ export function CurrencyInput({
   onChangeCentavos,
   disabled = false,
   error,
+  helperText,
   containerStyle,
+  large = false,
 }: CurrencyInputProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { colors } = useAppTheme();
 
   const handleChangeText = (rawText: string) => {
-    // Remove qualquer caractere que não seja dígito
     const digitos = rawText.replace(/\D/g, '');
     const novoCentavos = digitos ? parseInt(digitos, 10) : 0;
     onChangeCentavos(novoCentavos);
@@ -56,23 +60,27 @@ export function CurrencyInput({
   return (
     <View style={[styles.container, containerStyle]}>
       {label ? (
-        <Text style={[styles.label, { color: colors.text }]}>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>
           {label} {required ? <Text style={{ color: colors.danger }}>*</Text> : null}
         </Text>
       ) : null}
 
       <View
         style={[
-          styles.inputWrapper,
+          large ? styles.inputWrapperLarge : styles.inputWrapper,
           {
-            backgroundColor: colors.card,
+            backgroundColor: colors.backgroundElement,
             borderColor: error ? colors.danger : colors.border,
             opacity: disabled ? 0.6 : 1,
           },
         ]}
       >
         <TextInput
-          style={[styles.input, { color: colors.text, fontWeight: '600' }]}
+          style={[
+            large ? styles.inputLarge : styles.input,
+            TabularNums,
+            { color: colors.text, fontWeight: '700' },
+          ]}
           value={formatCentavosToBRL(centavos)}
           onChangeText={handleChangeText}
           keyboardType="numeric"
@@ -80,7 +88,11 @@ export function CurrencyInput({
           selectTextOnFocus
         />
       </View>
-      {error ? <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text> : null}
+      {error ? (
+        <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+      ) : helperText ? (
+        <Text style={[styles.hintText, { color: colors.textSecondary }]}>{helperText}</Text>
+      ) : null}
     </View>
   );
 }
@@ -107,8 +119,7 @@ export function DocumentInput({
   disabled = false,
   containerStyle,
 }: DocumentInputProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { colors } = useAppTheme();
 
   const handleChange = (rawText: string) => {
     const limpo = cleanDocument(rawText).slice(0, 14);
@@ -123,7 +134,7 @@ export function DocumentInput({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      <Text style={[styles.label, { color: colors.text }]}>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
         {label} {required ? <Text style={{ color: colors.danger }}>*</Text> : null}
       </Text>
 
@@ -131,18 +142,18 @@ export function DocumentInput({
         style={[
           styles.inputWrapper,
           {
-            backgroundColor: colors.card,
+            backgroundColor: colors.backgroundElement,
             borderColor: eInvalido ? colors.danger : colors.border,
             opacity: disabled ? 0.6 : 1,
           },
         ]}
       >
         <TextInput
-          style={[styles.input, { color: colors.text }]}
+          style={[styles.input, TabularNums, { color: colors.text }]}
           value={formatDocument(value)}
           onChangeText={handleChange}
           placeholder={placeholder}
-          placeholderTextColor={colors.textSecondary}
+          placeholderTextColor={colors.textMuted}
           keyboardType="numeric"
           maxLength={18}
           editable={!disabled}
@@ -184,18 +195,25 @@ export function PhoneInput({
   disabled = false,
   containerStyle,
 }: PhoneInputProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { colors } = useAppTheme();
 
   const handleChange = (rawText: string) => {
-    const limpo = cleanPhone(rawText).slice(0, 11);
+    let digitos = cleanPhone(rawText);
+    if (digitos.length >= 12 && digitos.startsWith('55')) {
+      digitos = digitos.slice(2);
+    }
+    const limpo = digitos.slice(0, 11);
     const formatado = formatPhone(limpo);
     onChangePhone(limpo, formatado);
   };
 
+  const limpoAtual = cleanPhone(value);
+  const eInvalido =
+    (limpoAtual.length === 10 || limpoAtual.length === 11) && !isValidPhone(limpoAtual);
+
   return (
     <View style={[styles.container, containerStyle]}>
-      <Text style={[styles.label, { color: colors.text }]}>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
         {label} {required ? <Text style={{ color: colors.danger }}>*</Text> : null}
       </Text>
 
@@ -203,23 +221,27 @@ export function PhoneInput({
         style={[
           styles.inputWrapper,
           {
-            backgroundColor: colors.card,
-            borderColor: colors.border,
+            backgroundColor: colors.backgroundElement,
+            borderColor: eInvalido ? colors.danger : colors.border,
             opacity: disabled ? 0.6 : 1,
           },
         ]}
       >
         <TextInput
-          style={[styles.input, { color: colors.text }]}
+          style={[styles.input, TabularNums, { color: colors.text }]}
           value={formatPhone(value)}
           onChangeText={handleChange}
           placeholder={placeholder}
-          placeholderTextColor={colors.textSecondary}
+          placeholderTextColor={colors.textMuted}
           keyboardType="phone-pad"
-          maxLength={15}
+          maxLength={22}
           editable={!disabled}
         />
       </View>
+
+      {eInvalido ? (
+        <Text style={[styles.errorText, { color: colors.danger }]}>Telefone ou DDD inválido</Text>
+      ) : null}
     </View>
   );
 }
@@ -232,6 +254,7 @@ interface PercentInputProps {
   required?: boolean;
   taxaBps: number;
   onChangeTaxaBps: (bps: number) => void;
+  helperText?: string;
   disabled?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
 }
@@ -241,11 +264,11 @@ export function PercentInput({
   required,
   taxaBps,
   onChangeTaxaBps,
+  helperText = 'Digite os números (ex: 349 = 3,49%)',
   disabled = false,
   containerStyle,
 }: PercentInputProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const { colors } = useAppTheme();
 
   const handleChange = (rawText: string) => {
     const digitos = rawText.replace(/\D/g, '');
@@ -255,7 +278,7 @@ export function PercentInput({
 
   return (
     <View style={[styles.container, containerStyle]}>
-      <Text style={[styles.label, { color: colors.text }]}>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
         {label} {required ? <Text style={{ color: colors.danger }}>*</Text> : null}
       </Text>
 
@@ -263,14 +286,14 @@ export function PercentInput({
         style={[
           styles.inputWrapper,
           {
-            backgroundColor: colors.card,
+            backgroundColor: colors.backgroundElement,
             borderColor: colors.border,
             opacity: disabled ? 0.6 : 1,
           },
         ]}
       >
         <TextInput
-          style={[styles.input, { color: colors.text, fontWeight: '600' }]}
+          style={[styles.input, TabularNums, { color: colors.text, fontWeight: '700' }]}
           value={formatBpsToPercentual(taxaBps)}
           onChangeText={handleChange}
           keyboardType="numeric"
@@ -278,6 +301,149 @@ export function PercentInput({
           selectTextOnFocus
         />
       </View>
+      {helperText ? (
+        <Text style={[styles.hintText, { color: colors.textSecondary }]}>{helperText}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+// ----------------------------------------------------------------------------
+// 5. DATE INPUT (Máscara DD/MM/AAAA sincronizada com YYYY-MM-DD)
+// ----------------------------------------------------------------------------
+interface DateInputProps {
+  label?: string;
+  required?: boolean;
+  /** Data em formato YYYY-MM-DD */
+  valueYMD: string;
+  onChangeYMD: (ymd: string, valido: boolean) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  showQuickPresets?: boolean;
+  containerStyle?: StyleProp<ViewStyle>;
+}
+
+export function DateInput({
+  label = 'Data de Vencimento',
+  required,
+  valueYMD,
+  onChangeYMD,
+  placeholder = 'DD/MM/AAAA',
+  disabled = false,
+  showQuickPresets = false,
+  containerStyle,
+}: DateInputProps) {
+  const { colors } = useAppTheme();
+
+  const [display, setDisplay] = useState(() => formatDateBR(valueYMD));
+  const lastEmittedYMDRef = useRef(valueYMD);
+
+  useEffect(() => {
+    if (valueYMD !== lastEmittedYMDRef.current) {
+      lastEmittedYMDRef.current = valueYMD;
+      setDisplay(formatDateBR(valueYMD));
+    }
+  }, [valueYMD]);
+
+  const handleChange = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const br = formatDateBR(trimmed);
+      const parsed = parseBRDateToYMD(br);
+      if (parsed) {
+        setDisplay(br);
+        lastEmittedYMDRef.current = parsed;
+        onChangeYMD(parsed, true);
+        return;
+      }
+    }
+
+    const masked = maskDateBR(rawText);
+    setDisplay(masked);
+    if (masked.length === 10) {
+      const parsed = parseBRDateToYMD(masked);
+      if (parsed) {
+        lastEmittedYMDRef.current = parsed;
+        onChangeYMD(parsed, true);
+      } else {
+        lastEmittedYMDRef.current = '';
+        onChangeYMD('', false);
+      }
+    } else {
+      lastEmittedYMDRef.current = '';
+      onChangeYMD('', false);
+    }
+  };
+
+  const aplicarPreset = (dias: number) => {
+    if (disabled) return;
+    const ymd = dias === 0 ? todayYMD() : addDays(todayYMD(), dias);
+    setDisplay(formatDateBR(ymd));
+    lastEmittedYMDRef.current = ymd;
+    onChangeYMD(ymd, true);
+  };
+
+  const invalida = display.length === 10 && !parseBRDateToYMD(display);
+
+  return (
+    <View style={[styles.container, containerStyle]}>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
+        {label} {required ? <Text style={{ color: colors.danger }}>*</Text> : null}
+      </Text>
+
+      <View
+        style={[
+          styles.inputWrapper,
+          {
+            backgroundColor: colors.backgroundElement,
+            borderColor: invalida ? colors.danger : colors.border,
+            opacity: disabled ? 0.6 : 1,
+          },
+        ]}
+      >
+        <TextInput
+          style={[styles.input, TabularNums, { color: colors.text, fontWeight: '600' }]}
+          value={display}
+          onChangeText={handleChange}
+          placeholder={placeholder}
+          placeholderTextColor={colors.textMuted}
+          keyboardType="numeric"
+          maxLength={12}
+          editable={!disabled}
+        />
+      </View>
+
+      {showQuickPresets && !disabled ? (
+        <View style={styles.presetsRow}>
+          {[
+            { label: 'Hoje', dias: 0 },
+            { label: '+7 dias', dias: 7 },
+            { label: '+30 dias', dias: 30 },
+          ].map((preset) => (
+            <TouchableOpacity
+              key={preset.label}
+              onPress={() => aplicarPreset(preset.dias)}
+              activeOpacity={0.75}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              style={[
+                styles.presetBtn,
+                {
+                  backgroundColor: colors.backgroundElement,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.presetText, { color: colors.textSecondary }]}>
+                {preset.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
+
+      {invalida ? (
+        <Text style={[styles.errorText, { color: colors.danger }]}>Data inválida (use DD/MM/AAAA)</Text>
+      ) : null}
     </View>
   );
 }
@@ -287,21 +453,32 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   label: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
     marginBottom: 6,
-    letterSpacing: -0.2,
   },
   inputWrapper: {
-    borderWidth: 1.2,
-    borderRadius: 12,
-    height: 48,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    height: 46,
+    justifyContent: 'center',
+    paddingHorizontal: 13,
+  },
+  inputWrapperLarge: {
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    height: 54,
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
   input: {
     fontSize: 15,
     paddingVertical: 0,
+  },
+  inputLarge: {
+    fontSize: 20,
+    paddingVertical: 0,
+    letterSpacing: -0.3,
   },
   errorText: {
     fontSize: 12,
@@ -310,5 +487,23 @@ const styles = StyleSheet.create({
   hintText: {
     fontSize: 12,
     marginTop: 4,
+  },
+  presetsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  presetBtn: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  presetText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
