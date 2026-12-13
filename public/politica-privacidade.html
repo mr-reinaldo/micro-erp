@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidade e Termos de Uso — Micro ERP</title>
+  <style>
+    :root {
+      --bg: #F4F7F7;
+      --surface: #FFFFFF;
+      --surface-soft: #E3F1F2;
+      --border: #DAE5E7;
+      --primary: #0F6B73;
+      --primary-deep: #06252B;
+      --accent: #FF7043;
+      --text: #0B1B1E;
+      --text-secondary: #52666A;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1115;
+        --surface: #131C22;
+        --surface-soft: #112F33;
+        --border: #23323B;
+        --primary: #2DD4BF;
+        --primary-deep: #0F2A30;
+        --accent: #FB923C;
+        --text: #F8FAFC;
+        --text-secondary: #94A3B8;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px 48px;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: linear-gradient(135deg, #06252B 0%, #0A4650 100%);
+      color: #FFFFFF;
+      padding: 28px 24px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(6, 37, 43, 0.14);
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      margin-bottom: 8px;
+    }
+
+    header p {
+      color: rgba(255, 255, 255, 0.88);
+      font-size: 15px;
+    }
+
+    .highlight {
+      background-color: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+
+    .highlight strong {
+      color: var(--primary);
+      display: block;
+      font-size: 16px;
+      margin-bottom: 4px;
+    }
+
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--primary);
+      margin-bottom: 10px;
+    }
+
+    p + p {
+      margin-top: 10px;
+    }
+
+    p, li {
+      color: var(--text-secondary);
+      font-size: 15px;
+    }
+
+    ul {
+      padding-left: 20px;
+      margin-top: 8px;
+    }
+
+    li + li {
+      margin-top: 6px;
+    }
+
+    strong.inline {
+      color: var(--text);
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <span class="badge">Micro ERP · v1.0.0</span>
+      <h1>Política de Privacidade e Termos de Uso</h1>
+      <p>Aplicativo de registro comercial e financeiro 100% local para MEI, autônomos e pequenos negócios.</p>
+    </header>
+
+    <section class="highlight">
+      <strong>Resumo direto: nós não coletamos nenhum dado seu nem dos seus clientes.</strong>
+      <p>Tudo o que você registra no Micro ERP — vendas, produtos, estoque, fiado, ordens de serviço, contas a pagar e relatórios — permanece guardado exclusivamente na memória privada do seu próprio celular.</p>
+    </section>
+
+    <article class="card">
+      <h2>1. Escopo do Aplicativo (Livro de Registros Offline)</h2>
+      <p>O <strong class="inline">Micro ERP</strong> funciona exclusivamente como um livro particular de anotações comerciais e financeiras.</p>
+      <ul>
+        <li><strong class="inline">Zero servidores externos:</strong> não existem contas em nuvem, sincronização remota, rastreadores, telemetria ou anúncios.</li>
+        <li><strong class="inline">Sem intermediação financeira:</strong> o aplicativo não processa pagamentos, não realiza transferências Pix/cartão, não se conecta a contas bancárias e não emite notas fiscais eletrônicas.</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>2. Armazenamento Local e Segurança</h2>
+      <p>Para proteger as informações comerciais gravadas no aparelho:</p>
+      <ul>
+        <li><strong class="inline">Banco de dados criptografado:</strong> os registros são salvos localmente em SQLite com criptografia <strong class="inline">SQLCipher (AES-256)</strong> e chave gerada no dispositivo e protegida pelo <strong class="inline">Android Keystore / Apple Keychain</strong>.</li>
+        <li><strong class="inline">Sem backup automático em nuvem não autorizado:</strong> a configuração nativa do aplicativo desativa o Auto Backup automático do sistema (<code style="font-size:13px;">android:allowBackup="false"</code>) para evitar cópias órfãs de dados sensíveis.</li>
+        <li><strong class="inline">Bloqueio de tela opcional:</strong> você pode ativar nas configurações do aplicativo o bloqueio por biometria/PIN e a proteção contra capturas de tela.</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>3. Uso Estrito de Permissões do Aparelho</h2>
+      <p>O Micro ERP solicita apenas as permissões indispensáveis às funções que você acionar:</p>
+      <ul>
+        <li><strong class="inline">Câmera (<code style="font-size:13px;">CAMERA</code>):</strong> usada exclusivamente no momento em que você abre o leitor para escanear códigos de barras de produtos. Nenhuma imagem, foto, vídeo ou áudio é gravado, armazenado ou enviado.</li>
+        <li><strong class="inline">Biometria / Impressão Digital (<code style="font-size:13px;">USE_BIOMETRIC</code>):</strong> utilizada apenas quando ativada por você para validar o desbloqueio local da sessão no próprio aparelho.</li>
+        <li><strong class="inline">Armazenamento / Compartilhamento pelo usuário:</strong> utilizado somente quando você opta por exportar manualmente uma cópia de segurança (<code style="font-size:13px;">.json</code>), planilha (<code style="font-size:13px;">.csv</code>) ou comprovante em <code style="font-size:13px;">.pdf</code> para o aplicativo de sua escolha.</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>4. Conformidade com a LGPD (Lei nº 13.709/2018)</h2>
+      <p>O próprio empreendedor é o controlador único dos dados cadastrados em seu celular. Para apoiar o cumprimento da Lei Geral de Proteção de Dados, o aplicativo oferece ferramentas integradas na tela de <strong class="inline">Clientes</strong> e em <strong class="inline">Histórico de Privacidade</strong>:</p>
+      <ul>
+        <li>Registro explícito de autorização de contato do cliente;</li>
+        <li>Exportação da ficha completa de dados do cliente (portabilidade) quando solicitada pelo titular;</li>
+        <li>Anonimização irreversível de dados pessoais (nome, CPF/CNPJ, telefone e endereço), preservando apenas os totais históricos de caixa para não distorcer os registros financeiros;</li>
+        <li>Histórico local de alterações e exportações para conferência do empreendedor.</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>5. Cópias de Segurança e Responsabilidade de Custódia</h2>
+      <p>Como o Micro ERP não mantém cópias em servidores remotos, o usuário é o único responsável por guardar cópias periódicas dos seus dados utilizando a opção <strong class="inline">Mais &rarr; Salvar Cópia de Segurança</strong> (por exemplo, salvando o arquivo em seu Google Drive pessoal, computador ou WhatsApp).</p>
+      <p>Em caso de perda, roubo, quebra ou desinstalação do aparelho sem uma cópia de segurança salva previamente, não é possível recuperar os dados à distância.</p>
+    </article>
+
+    <article class="card">
+      <h2>6. Contato e Atualizações</h2>
+      <p>Caso esta Política de Privacidade seja atualizada em versões futuras do aplicativo, o novo texto será publicado nesta página e refletido no aplicativo.</p>
+      <p>Identificador do aplicativo: <strong class="inline">com.microerp.app</strong> &middot; Versão: <strong class="inline">1.0.0</strong>.</p>
+    </article>
+
+    <footer>
+      <p>Micro ERP &middot; Última atualização: Dezembro de 2026</p>
+    </footer>
+  </main>
+</body>
+</html>

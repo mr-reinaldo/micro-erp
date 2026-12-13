@@ -39,3 +39,28 @@ Docs: <https://docs.expo.dev/eas/index.md>
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: <https://docs.expo.dev/versions/latest/index.md>
+
+## Diretrizes de UI/UX e Regras de Negócio (Memorizadas Sempre)
+
+1. **Zero Botões Duplicados com Mesma Função na Mesma Tela**:
+   - O botão de ação primária de criação (`[+ Novo]` / `[+ Nova]`) fica exclusivamente fixado no cabeçalho (`header`) ou `topBar`.
+   - O `EmptyState` deve atuar apenas como informativo com ícone, título e texto orientativo. **NUNCA** adicionar `actionTitle`/`onAction` no `EmptyState` que repita uma ação já existente no cabeçalho ou nas barras de navegação.
+
+2. **SelectInput em Vez de Badges/Chips Soltos**:
+   - Filtros de status, categorias, tipos e formulários devem utilizar exclusivamente o componente `SelectInput` limpo.
+   - Não utilizar ScrollViews horizontais de badges/chips (`filterChip`, `categoryChip`) para seleção.
+
+3. **Zero Modais Aninhados**:
+   - O `SelectInput` opera de forma inline expansível com animação, sem invocar um `<Modal>` nativo sobre outro modal existente.
+
+4. **Safe Areas e Compatibilidade com Botões Virtuais do Android**:
+   - Utilizar sempre o hook `useAppSafeArea()`.
+   - Cabeçalhos fixos com `topInset` para impedir que o scroll do conteúdo passe por baixo da barra de notificações.
+   - Listas roláveis (`FlatList`/`ScrollView`) com `contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset + 24 }]}` (ou `tabBottomInset + 24` em telas com abas).
+   - Modais com `paddingBottom: modalBottomInset` para os botões nunca ficarem sob a barra nativa de 3 botões do Android.
+
+5. **CRUD Pleno e Reversibilidade em Todas as Telas**:
+   - Todas as entidades (Produtos, Clientes, Fornecedores, Categorias, Contas a Pagar, Livro-Caixa, Vendas, Fiado) devem permitir criar, listar, editar e excluir/cancelar.
+   - Vendas devem possuir steppers no card do PDV, listagem de histórico e estorno atômico com devolução ao Kardex e reversão financeira no caixa e contas a receber.
+   - Fiado com baixa parcial/total, cancelamento de parcelas e cobrança via WhatsApp.
+   - Contas a pagar com quitação automática e saída no livro-caixa.
