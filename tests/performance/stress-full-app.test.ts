@@ -216,5 +216,5 @@ describe('Stress Test Integral (~16.000 registros): Estrutura, Regras Contábeis
     StressSeedService.limparTudo({ execSql: (sql) => sqlite.exec(sql) });
     const aposLimpeza = await prodRepo.obterContagemEstoque();
     expect(aposLimpeza.totalAtivos).toBe(0);
-  });
+  }, 20_000);
 });

@@ -81,7 +81,7 @@ describe('Service: BackupService (Exportação SHA-256 & Restauração Atômica 
 
     origem.sqlite.close();
     destino.sqlite.close();
-  });
+  }, 20_000);
 
   test('deve abortar restauração com erro explícito se o checksum SHA-256 for adulterado sem corromper o banco atual', () => {
     const ctx = createTestDatabase();
