@@ -474,7 +474,7 @@ export const FileExportService = {
   </table>
 
   <div class="footer">
-    Relatório auxiliar de controle interno gerado pelo Micro ERP em ${formatDateBR(new Date().toISOString())}. Some também notas fiscais emitidas fora do app, se houver, ao preencher sua DASN-SIMEI no Portal do Empreendedor.
+    Demonstrativo auxiliar informativo gerado pelo Micro ERP em ${formatDateBR(new Date().toISOString())}. Baseado apenas nos registros lançados no aparelho — não constitui declaração oficial transmitida à Receita Federal nem substitui orientação contábil profissional. Caso tenha emitido notas fiscais fora do aplicativo, some-as ao preencher a DASN-SIMEI no Portal do Empreendedor.
   </div>
 </body>
 </html>`;

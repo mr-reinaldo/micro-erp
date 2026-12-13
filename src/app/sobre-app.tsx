@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import {
+  Alert,
+  Linking,
   View,
   Text,
   StyleSheet,
@@ -7,7 +9,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronRight, ExternalLink } from 'lucide-react-native';
 import { useSQLite } from '@/database';
 import { Logo } from '@/components/brand/Logo';
 import { AppIcon } from '@/components/brand/AppIcon';
@@ -98,7 +100,7 @@ export default function SobreAppScreen() {
             style={{ marginTop: 14 }}
           />
           <Text style={[styles.appBadge, { color: colors.primary }]}>
-            Versão 1.0.0 · Gratuito & Sem Mensalidade
+            Versão 1.0.0 · Código Aberto (Licença MIT)
           </Text>
 
           <View
@@ -179,10 +181,38 @@ export default function SobreAppScreen() {
               Termos de Uso & Privacidade
             </Text>
             <Text style={[styles.pilarDesc, { color: colors.textSecondary }]}>
-              Entenda como seus dados e os dos seus clientes ficam seguros
+              Direitos LGPD, isenção fiscal e licença open-source
             </Text>
           </View>
           <ChevronRight size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.termsRow,
+            { backgroundColor: colors.card, borderColor: colors.border, marginTop: 10 },
+            Shadows.card,
+          ]}
+          activeOpacity={0.75}
+          onPress={() => {
+            const url = 'https://github.com/mr-reinaldo/micro-erp';
+            Linking.openURL(url).catch(() => {
+              Alert.alert('Código-Fonte', `Acesse pelo navegador:\n${url}`);
+            });
+          }}
+        >
+          <View style={[styles.pilarIconBox, { backgroundColor: colors.primarySoft }]}>
+            <AppIcon name="cofre" size={20} color={colors.primary} accent={colors.accent} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={[styles.pilarTitle, { color: colors.text, marginBottom: 2 }]}>
+              Repositório Open-Source (GitHub)
+            </Text>
+            <Text style={[styles.pilarDesc, { color: colors.textSecondary }]}>
+              Código auditável, documentação e releases oficiais
+            </Text>
+          </View>
+          <ExternalLink size={17} color={colors.textMuted} />
         </TouchableOpacity>
       </ScrollView>
     </View>

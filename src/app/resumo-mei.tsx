@@ -469,7 +469,7 @@ export default function ResumoMeiScreen() {
             />
 
             <Text style={[styles.disclaimer, { color: colors.textMuted }]}>
-              Soma as vendas concluídas no aplicativo. Caso tenha emitido notas por fora, inclua-as ao declarar.
+              Estimativa auxiliar baseada apenas nas vendas lançadas no app. Não substitui um contador nem transmite declaração oficial à Receita Federal; inclua notas emitidas por fora e confira as regras vigentes ao declarar no Portal do Empreendedor.
             </Text>
           </View>
         </ScrollView>

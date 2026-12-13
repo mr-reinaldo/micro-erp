@@ -1,11 +1,20 @@
 import * as SecureStore from 'expo-secure-store';
 
+export const TERMOS_USO_VERSAO_ATUAL = '1.0.0';
+
 const KEY_ONBOARDING_COMPLETED = 'micro_erp_onboarding_completed';
+const KEY_TERMOS_ACEITE = 'micro_erp_termos_aceite';
 const KEY_AUTH_USER = 'micro_erp_auth_user';
 const KEY_SECURITY_PREFS = 'micro_erp_security_prefs';
 const KEY_THEME_PREF = 'micro_erp_theme_pref';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
+
+export interface TermosAceiteRegistro {
+  aceito: boolean;
+  versao: string;
+  aceitoEm: string;
+}
 
 export interface AuthUserProfile {
   id: string;
@@ -41,10 +50,61 @@ const themeListeners = new Set<ThemeListener>();
  * Serviço de preferências seguras do aplicativo via Android Keystore / iOS Keychain
  */
 export const AppSettingsService = {
-  async isOnboardingCompleted(): Promise<boolean> {
+  async isPresentationSeen(): Promise<boolean> {
     try {
       const val = await SecureStore.getItemAsync(KEY_ONBOARDING_COMPLETED);
       return val === 'true';
+    } catch {
+      return false;
+    }
+  },
+
+  async getTermosAceite(): Promise<TermosAceiteRegistro | null> {
+    try {
+      const raw = await SecureStore.getItemAsync(KEY_TERMOS_ACEITE);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<TermosAceiteRegistro>;
+      if (
+        typeof parsed.aceito !== 'boolean' ||
+        typeof parsed.versao !== 'string' ||
+        typeof parsed.aceitoEm !== 'string'
+      ) {
+        return null;
+      }
+      return {
+        aceito: parsed.aceito,
+        versao: parsed.versao,
+        aceitoEm: parsed.aceitoEm,
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  async setTermosAceite(registro: TermosAceiteRegistro | null): Promise<void> {
+    try {
+      if (registro) {
+        await SecureStore.setItemAsync(KEY_TERMOS_ACEITE, JSON.stringify(registro));
+      } else {
+        await SecureStore.deleteItemAsync(KEY_TERMOS_ACEITE);
+      }
+    } catch (err) {
+      console.warn('[AppSettings] Falha ao persistir termos_aceite:', err);
+    }
+  },
+
+  async hasAcceptedCurrentTerms(): Promise<boolean> {
+    const registro = await this.getTermosAceite();
+    return Boolean(registro?.aceito && registro.versao === TERMOS_USO_VERSAO_ATUAL);
+  },
+
+  async isOnboardingCompleted(): Promise<boolean> {
+    try {
+      const [apresentacaoVista, termosAceitos] = await Promise.all([
+        this.isPresentationSeen(),
+        this.hasAcceptedCurrentTerms(),
+      ]);
+      return apresentacaoVista && termosAceitos;
     } catch {
       return false;
     }

@@ -13,7 +13,7 @@ import {
   PanResponder,
 } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ArrowRight } from 'lucide-react-native';
+import { ArrowRight, Check } from 'lucide-react-native';
 import { Logo } from '@/components/brand/Logo';
 import { AppIcon } from '@/components/brand/AppIcon';
 import type { IconName } from '@/components/brand/icons';
@@ -21,7 +21,10 @@ import { Radius } from '@/constants/theme';
 import { useAppSafeArea } from '@/hooks/use-app-safe-area';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { AppButton } from '@/components/ui/app-button';
-import { AppSettingsService } from '@/services/app-settings.service';
+import {
+  AppSettingsService,
+  TERMOS_USO_VERSAO_ATUAL,
+} from '@/services/app-settings.service';
 import { nowISO } from '@/utils/date';
 
 const { width } = Dimensions.get('window');
@@ -42,6 +45,7 @@ export default function OnboardingScreen() {
 
   const [indiceAtual, setIndiceAtual] = useState(0);
   const [nomeNegocio, setNomeNegocio] = useState('');
+  const [aceitouTermos, setAceitouTermos] = useState(false);
   const [fadeAnim] = useState(() => new Animated.Value(1));
   const [slideXAnim] = useState(() => new Animated.Value(0));
   const [iconScaleAnim] = useState(() => new Animated.Value(1));
@@ -70,9 +74,22 @@ export default function OnboardingScreen() {
       badge: '100% NO SEU CELULAR',
       titulo: 'Sem mensalidade e sem cobrança automática',
       descricao:
-        'O app é o seu livro de registros particular: não movimenta dinheiro nem faz cobranças bancárias, e guarda tudo só no seu aparelho.',
+        'O app é o seu livro de registros particular: não movimenta dinheiro, não emite nota fiscal e guarda tudo só no seu aparelho.',
     },
   ];
+
+  useEffect(() => {
+    let mounted = true;
+    AppSettingsService.isPresentationSeen().then((seen) => {
+      if (seen && mounted) {
+        setIndiceAtual(slides.length - 1);
+        progressAnim.setValue(slides.length - 1);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [progressAnim, slides.length]);
 
   const mudarSlide = useCallback(
     (proximoIndice: number) => {
@@ -151,6 +168,8 @@ export default function OnboardingScreen() {
   );
 
   const concluirOnboarding = async () => {
+    if (!aceitouTermos) return;
+
     const nomeLimpo = nomeNegocio.trim();
     if (nomeLimpo) {
       const existente = await AppSettingsService.getAuthUser();
@@ -166,6 +185,12 @@ export default function OnboardingScreen() {
         criadoEm: existente?.criadoEm ?? nowISO(),
       });
     }
+
+    await AppSettingsService.setTermosAceite({
+      aceito: true,
+      versao: TERMOS_USO_VERSAO_ATUAL,
+      aceitoEm: nowISO(),
+    });
     await AppSettingsService.setOnboardingCompleted(true);
     router.replace('/(tabs)');
   };
@@ -178,6 +203,7 @@ export default function OnboardingScreen() {
     }
   };
 
+  const isUltimoSlide = indiceAtual === slides.length - 1;
   const slideAtual = slides[indiceAtual];
 
   return (
@@ -221,9 +247,9 @@ export default function OnboardingScreen() {
             Passo {indiceAtual + 1} de {slides.length}
           </Text>
 
-          {indiceAtual < slides.length - 1 ? (
+          {!isUltimoSlide ? (
             <TouchableOpacity
-              onPress={concluirOnboarding}
+              onPress={() => mudarSlide(slides.length - 1)}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Text style={[styles.skipText, { color: colors.textSecondary }]}>Pular</Text>
@@ -284,32 +310,67 @@ export default function OnboardingScreen() {
           {slideAtual.descricao}
         </Text>
 
-        {indiceAtual === slides.length - 1 ? (
-          <TextInput
-            style={[
-              styles.businessInput,
-              {
-                color: colors.text,
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-              },
-            ]}
-            placeholder="Nome do seu negócio (opcional)"
-            placeholderTextColor={colors.textMuted}
-            value={nomeNegocio}
-            onChangeText={setNomeNegocio}
-            returnKeyType="done"
-          />
+        {isUltimoSlide ? (
+          <>
+            <TextInput
+              style={[
+                styles.businessInput,
+                {
+                  color: colors.text,
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+              placeholder="Nome do seu negócio (opcional)"
+              placeholderTextColor={colors.textMuted}
+              value={nomeNegocio}
+              onChangeText={setNomeNegocio}
+              returnKeyType="done"
+            />
+
+            <TouchableOpacity
+              style={[
+                styles.consentBox,
+                {
+                  backgroundColor: aceitouTermos ? colors.primarySoft : colors.card,
+                  borderColor: aceitouTermos ? colors.primary : colors.borderStrong,
+                },
+              ]}
+              activeOpacity={0.8}
+              onPress={() => setAceitouTermos((prev) => !prev)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: aceitouTermos }}
+              accessibilityLabel="Li e concordo com os Termos de Uso e Política de Privacidade"
+            >
+              <View
+                style={[
+                  styles.checkbox,
+                  {
+                    backgroundColor: aceitouTermos ? colors.primary : colors.background,
+                    borderColor: aceitouTermos ? colors.primary : colors.borderStrong,
+                  },
+                ]}
+              >
+                {aceitouTermos ? <Check size={14} color={colors.onPrimary} strokeWidth={3} /> : null}
+              </View>
+              <Text style={[styles.consentLabel, { color: colors.text }]}>
+                Li e concordo com os Termos de Uso e a Política de Privacidade. Entendo que os
+                dados ficam apenas neste celular (sem nuvem), que o app não emite nota fiscal e não
+                substitui contador.
+              </Text>
+            </TouchableOpacity>
+          </>
         ) : null}
       </Animated.View>
 
       <View style={styles.bottomArea}>
         <AppButton
-          title={indiceAtual === slides.length - 1 ? 'Começar a Usar' : 'Continuar'}
+          title={isUltimoSlide ? 'Começar a Usar' : 'Continuar'}
           onPress={handleProximo}
-          iconPosition={indiceAtual === slides.length - 1 ? 'left' : 'right'}
+          disabled={isUltimoSlide && !aceitouTermos}
+          iconPosition={isUltimoSlide ? 'left' : 'right'}
           icon={
-            indiceAtual === slides.length - 1 ? (
+            isUltimoSlide ? (
               <AppIcon
                 name="confirmar"
                 size={18}
@@ -331,11 +392,11 @@ export default function OnboardingScreen() {
           onPress={() => router.push('/termos-uso')}
         >
           <Text style={[styles.termsText, { color: colors.textSecondary }]}>
-            Ao continuar, você concorda com os{' '}
+            Ler{' '}
             <Text style={{ color: colors.primary, fontWeight: '700' }}>
-              Termos de Uso & Privacidade
-            </Text>
-            .
+              Termos de Uso e Política de Privacidade
+            </Text>{' '}
+            completos
           </Text>
         </TouchableOpacity>
       </View>
@@ -389,29 +450,54 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     paddingHorizontal: 14,
     fontSize: 15,
-    marginTop: 18,
+    marginTop: 16,
+  },
+  consentBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: 12,
+    marginTop: 12,
+  },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  consentLabel: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '500',
   },
   centerArea: {
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
   },
   logoWrap: {
-    marginBottom: 24,
+    marginBottom: 20,
   },
   iconContainer: {
-    width: 96,
-    height: 96,
-    borderRadius: 30,
+    width: 92,
+    height: 92,
+    borderRadius: 28,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   badgePill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.pill,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   badgeText: {
     fontSize: 11,
@@ -419,26 +505,26 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   title: {
-    fontSize: 25,
+    fontSize: 24,
     fontWeight: '800',
     textAlign: 'center',
     letterSpacing: -0.6,
-    lineHeight: 31,
-    marginBottom: 12,
+    lineHeight: 30,
+    marginBottom: 10,
   },
   description: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14.5,
+    lineHeight: 21,
     textAlign: 'center',
     fontWeight: '500',
     maxWidth: width * 0.86,
   },
   bottomArea: {
     width: '100%',
-    paddingTop: 16,
+    paddingTop: 12,
   },
   termsLink: {
-    marginTop: 14,
+    marginTop: 12,
     alignItems: 'center',
   },
   termsText: {
