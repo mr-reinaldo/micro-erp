@@ -261,10 +261,10 @@
 
   <script>
     (function () {
-      var PIX_KEY = "706e1268-cdc2-4eb2-b766-95e86fcb9518";
-      var PIX_NAME = "Jose Reinaldo da Silva Co";
-      var PIX_CITY = "SAO PAULO";
-      var PIX_TXID = "OJZf0tQeSp";
+      var CHAVE_PIX_RECEBEDOR = "706e1268-cdc2-4eb2-b766-95e86fcb9518";
+      var NOME_RECEBEDOR_PIX = "Jose Reinaldo da Silva Co";
+      var CIDADE_RECEBEDOR_PIX = "SAO PAULO";
+      var TXID_PIX = "OJZf0tQeSp";
 
       function tlv(id, val) {
         return id + String(val.length).padStart(2, "0") + val;
@@ -282,7 +282,7 @@
       }
 
       function buildPix(cents) {
-        var mai = tlv("00", "BR.GOV.BCB.PIX") + tlv("01", PIX_KEY);
+        var mai = tlv("00", "BR.GOV.BCB.PIX") + tlv("01", CHAVE_PIX_RECEBEDOR);
         var amt = cents > 0 ? tlv("54", (cents / 100).toFixed(2)) : "";
         var base =
           tlv("00", "01") +
@@ -291,9 +291,9 @@
           tlv("53", "986") +
           amt +
           tlv("58", "BR") +
-          tlv("59", PIX_NAME) +
-          tlv("60", PIX_CITY) +
-          tlv("62", tlv("05", PIX_TXID)) +
+          tlv("59", NOME_RECEBEDOR_PIX) +
+          tlv("60", CIDADE_RECEBEDOR_PIX) +
+          tlv("62", tlv("05", TXID_PIX)) +
           "6304";
         return base + crc16(base);
       }
@@ -627,7 +627,7 @@
         copyText(currentPayload, copyPayloadBtn, "Copiar Pix Copia e Cola", "Pix Copia e Cola Copiado!");
       });
       copyKeyBtn.addEventListener("click", function () {
-        copyText(PIX_KEY, copyKeyBtn, "Copiar Chave Pix", "Chave Pix Copiada!");
+        copyText(CHAVE_PIX_RECEBEDOR, copyKeyBtn, "Copiar Chave Pix", "Chave Pix Copiada!");
       });
 
       render();

@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Chave Pix Aleatoria publica (EVP) intencional para doacoes voluntarias ao desenvolvedor"
+regexTarget = "secret"
+regexes = ['''706e1268-cdc2-4eb2-b766-95e86fcb9518''']
