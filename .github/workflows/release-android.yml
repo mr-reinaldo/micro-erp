@@ -155,13 +155,44 @@ jobs:
           path: release-assets/*
           retention-days: 30
 
+      - name: Extrair notas limpas da versão a partir do CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+        env:
+          TARGET_LABEL: ${{ steps.pkg.outputs.label }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const ver = (process.env.TARGET_LABEL || "").replace(/^v/i, "");
+            const collected = [];
+            if (fs.existsSync("CHANGELOG.md") && ver) {
+              const lines = fs.readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/);
+              let inside = false;
+              for (const line of lines) {
+                if (line.startsWith("## [" + ver + "]")) {
+                  inside = true;
+                  continue;
+                }
+                if (inside && line.startsWith("## [")) {
+                  break;
+                }
+                if (inside) {
+                  collected.push(line);
+                }
+              }
+            }
+            const notes = collected.join("\n").trim() || "- Melhorias de estabilidade, desempenho e segurança.";
+            fs.writeFileSync("release-notes.md", notes + "\n", "utf8");
+          '
+          cat release-notes.md
+
       - name: Publicar na GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.pkg.outputs.label }}
           name: Micro ERP ${{ steps.pkg.outputs.label }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           files: |
             release-assets/*.apk
             release-assets/*.aab

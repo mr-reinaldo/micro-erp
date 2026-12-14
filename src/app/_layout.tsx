@@ -1,12 +1,47 @@
-import React, { useMemo } from 'react';
-import { DarkTheme, DefaultTheme, ThemeProvider, Stack } from 'expo-router';
+import React, { useEffect, useMemo } from 'react';
+import { AppState, type AppStateStatus } from 'react-native';
+import { DarkTheme, DefaultTheme, ThemeProvider, Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { DatabaseProvider } from '@/database';
+import { DatabaseProvider, useDatabase } from '@/database';
 import { AppSecurityGate } from '@/components/security/app-security-gate';
 import { AppThemeProvider, useAppTheme } from '@/hooks/use-app-theme';
+import { NotificationService } from '@/services/notification.service';
+import { UpdateService } from '@/services/update.service';
 
 SplashScreen.preventAutoHideAsync();
+
+function NotificationLifecycleBridge() {
+  const db = useDatabase();
+  const router = useRouter();
+
+  useEffect(() => {
+    NotificationService.inicializarCanaisEHandler().catch(() => {});
+    NotificationService.sincronizarAgendamentosLocais(db).catch(() => {});
+
+    UpdateService.verificarSilenciosamente24h()
+      .then((res) => NotificationService.notificarNovaVersaoSeNecessario(res))
+      .catch(() => {});
+
+    const removerListenerToques = NotificationService.observarToquesEmNotificacao((rota) => {
+      router.push(rota as any);
+    });
+
+    const handleState = (next: AppStateStatus) => {
+      if (next === 'active') {
+        NotificationService.sincronizarAgendamentosLocais(db).catch(() => {});
+      }
+    };
+    const subAppState = AppState.addEventListener('change', handleState);
+
+    return () => {
+      removerListenerToques();
+      subAppState.remove();
+    };
+  }, [db, router]);
+
+  return null;
+}
 
 function RootNavigator() {
   const { isDark, colors: palette } = useAppTheme();
@@ -31,6 +66,7 @@ function RootNavigator() {
     <ThemeProvider value={navTheme}>
       <DatabaseProvider>
         <AppSecurityGate>
+          <NotificationLifecycleBridge />
           <StatusBar style={isDark ? 'light' : 'dark'} />
           <Stack
             screenOptions={{
@@ -90,6 +126,13 @@ function RootNavigator() {
             />
             <Stack.Screen
               name="apoiar"
+              options={{
+                animation: 'fade_from_bottom',
+                animationDuration: 200,
+              }}
+            />
+            <Stack.Screen
+              name="notificacoes"
               options={{
                 animation: 'fade_from_bottom',
                 animationDuration: 200,

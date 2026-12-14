@@ -38,6 +38,7 @@ import { StressSeedService } from '@/services/stress-seed.service';
 import { BackupService, type RawSqliteAdapter } from '@/services/backup.service';
 import { FileExportService } from '@/services/file-export.service';
 import { UpdateService, obterVersaoInstalada } from '@/services/update.service';
+import { NotificationService } from '@/services/notification.service';
 import { autenticarOperadorLocal } from '@/components/security/app-security-gate';
 
 interface HubItemProps {
@@ -327,6 +328,8 @@ export default function GestaoHubScreen() {
         tituloDialogo: `Backup Completo Micro ERP (${nomeArquivoSugerido})`,
       });
 
+      await AppSettingsService.registrarBackupRealizado(nowISO());
+      NotificationService.sincronizarAgendamentosLocais(db).catch(() => {});
       await carregarTotais();
     } catch (err: any) {
       Alert.alert('Erro ao exportar backup', err.message ?? String(err));
@@ -725,6 +728,12 @@ export default function GestaoHubScreen() {
             Shadows.card,
           ]}
         >
+          <HubRow
+            icon="notificacoes"
+            title="Alertas e Lembretes"
+            subtitle="Contas, fiado, estoque, O.S. e prazos MEI"
+            onPress={() => router.push('/notificacoes')}
+          />
           <HubRow
             icon="auditoria"
             title="Privacidade"

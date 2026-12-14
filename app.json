@@ -68,6 +68,15 @@
           "faceIDPermission": "Permitir o uso do Face ID ou biometria para desbloquear seu livro de registros no Micro ERP."
         }
       ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#0F6B73",
+          "defaultChannel": "financeiro-vencimentos",
+          "enableRemoteNotifications": false
+        }
+      ],
       "expo-sharing",
       "./plugins/withDisableAutoBackup"
     ],

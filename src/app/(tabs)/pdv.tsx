@@ -42,6 +42,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { CurrencyInput } from '@/components/ui/masked-inputs';
 import { BarcodeScannerModal } from '@/components/ui/barcode-scanner-modal';
+import { NotificationService } from '@/services/notification.service';
 import {
   AnimatedFloatingBar,
   FadeSlideIn,
@@ -433,6 +434,10 @@ export default function PdvScreen() {
         },
       });
 
+      const idsProdutosVendidos = carrinho
+        .filter((i) => i.tipoItem === 'PRODUTO' && typeof i.produtoId === 'number')
+        .map((i) => i.produtoId as number);
+
       const clienteEncontrado = clienteSelecionadoId
         ? clientes.find((c) => c.id === clienteSelecionadoId)
         : undefined;
@@ -445,6 +450,7 @@ export default function PdvScreen() {
       setEtapaCheckout('SUCESSO');
       limparCarrinho();
       carregarCatalogo();
+      NotificationService.avaliarEventosPosOperacao(db, idsProdutosVendidos).catch(() => {});
     } catch (err: any) {
       Alert.alert('Erro ao Registrar Venda', err.message ?? String(err));
     } finally {

@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Apoiar o Projeto via Pix — Micro ERP</title>
   <meta name="description" content="Apoie o desenvolvimento gratuito do Micro ERP através de uma contribuição voluntária via Pix." />
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
   <style>
     :root {
+      --logo-ink: #0B1B1E;
       --bg: #F4F7F7;
       --surface: #FFFFFF;
       --surface-soft: #E3F1F2;
@@ -19,6 +21,7 @@
 
     @media (prefers-color-scheme: dark) {
       :root {
+        --logo-ink: #FFF4DC;
         --bg: #0B1115;
         --surface: #131C22;
         --surface-soft: #112F33;
@@ -177,12 +180,43 @@
 <body>
   <main class="container">
     <nav aria-label="Navegação">
-      <a class="brand" href="./index.html">Micro ERP · Início</a>
+      <a class="brand" href="./index.html" aria-label="Micro ERP — Início" style="display:inline-flex;align-items:center;">
+        <svg height="30" viewBox="0 0 1053 240" role="img" aria-label="micro-erp">
+          <defs>
+            <linearGradient id="ap-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#0F6B73" />
+              <stop offset="1" stop-color="#06252B" />
+            </linearGradient>
+          </defs>
+          <g transform="translate(20 20) scale(0.1953125)">
+            <rect width="1024" height="1024" rx="230" fill="url(#ap-bg)" />
+            <g transform="translate(512 512) scale(1.1) translate(0 20)">
+              <path d="M-290 -150H290" stroke="#FFF4DC" stroke-width="26" stroke-linecap="round" fill="none" />
+              <path d="M129 210L190 169L251 210L190 251ZM129 90L190 49L251 90L190 131ZM129 -30L190 -71L251 -30L190 11ZM-61 210L0 169L61 210L0 251ZM-61 90L0 49L61 90L0 131ZM-251 210L-190 169L-129 210L-190 251Z" fill="#FFF4DC" stroke="#FFF4DC" stroke-width="28" stroke-linejoin="round" />
+              <path d="M129 -250L190 -291L251 -250L190 -209Z" fill="#FF7043" stroke="#FF7043" stroke-width="28" stroke-linejoin="round" />
+            </g>
+          </g>
+          <g transform="translate(271.475 155.36) scale(1.15)">
+            <g fill="none" stroke="var(--logo-ink)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M0 0V-42A22 22 0 0 1 44 -42V0M44 -42A22 22 0 0 1 88 -42V0" />
+              <path d="M116 0V-64" />
+              <path d="M198.627 -54.627A32 32 0 1 0 198.627 -9.373" />
+              <path d="M226.627 0V-64M226.627 -38A26 26 0 0 1 252.627 -64" />
+              <path d="M280.627 -32a32 32 0 1 0 64 0a32 32 0 1 0 -64 0Z" />
+              <path d="M441.627 -32H505.627A32 32 0 1 0 498.141 -11.431" />
+              <path d="M533.627 0V-64M533.627 -38A26 26 0 0 1 559.627 -64" />
+              <path d="M587.627 -64V38M587.627 -32a32 32 0 1 0 64 0a32 32 0 1 0 -64 0Z" />
+            </g>
+            <path d="M108 -96L116 -101L124 -96L116 -91Z" fill="var(--logo-ink)" stroke="var(--logo-ink)" stroke-width="10" stroke-linejoin="round" />
+            <path d="M378.127 -32L393.127 -42L408.127 -32L393.127 -22Z" fill="#FF7043" stroke="#FF7043" stroke-width="14" stroke-linejoin="round" />
+          </g>
+        </svg>
+      </a>
       <div class="nav-links">
+        <a href="./index.html">Início</a>
         <a href="./apoiar.html">Apoiar via Pix</a>
         <a href="./politica-privacidade.html">Privacidade</a>
         <a href="./termos-de-uso.html">Termos de Uso</a>
-        <a href="https://github.com/mr-reinaldo/micro-erp">Projeto</a>
       </div>
     </nav>
 

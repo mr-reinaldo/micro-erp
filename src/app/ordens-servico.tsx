@@ -42,6 +42,7 @@ import { CurrencyInput } from '@/components/ui/masked-inputs';
 import { FadeSlideIn } from '@/components/ui/animated-primitives';
 import { AppSettingsService } from '@/services/app-settings.service';
 import { FileExportService } from '@/services/file-export.service';
+import { NotificationService } from '@/services/notification.service';
 
 function getStatusMeta(status: StatusRegistroEnum, colors: ThemeColors) {
   switch (status) {
@@ -360,9 +361,14 @@ export default function OrdensServicoScreen() {
         });
       }
 
+      const idsPecasOs = itensOs
+        .filter((i) => i.tipoItem === 'PRODUTO' && typeof i.produtoId === 'number')
+        .map((i) => i.produtoId as number);
+
       setModalNovaOsAberto(false);
       setOsEditandoId(null);
       carregarOrdens();
+      NotificationService.avaliarEventosPosOperacao(db, idsPecasOs).catch(() => {});
     } catch (err: any) {
       Alert.alert('Erro ao salvar O.S.', err.message ?? String(err));
     } finally {
@@ -522,8 +528,13 @@ export default function OrdensServicoScreen() {
         meioPagamentoNome: meioConclusaoAtual?.nome ?? osDetalhe.meioPagamentoNome,
         parcelas: permiteParcelarConclusao ? parcelasConclusao : 1,
       });
+      const idsPecasConcluidas = osDetalhe.itens
+        .filter((i) => i.tipoItem === 'PRODUTO' && typeof i.produtoId === 'number')
+        .map((i) => i.produtoId as number);
+
       setEtapaModalDetalhe('CONCLUIDA');
       carregarOrdens();
+      NotificationService.avaliarEventosPosOperacao(db, idsPecasConcluidas).catch(() => {});
     } catch (err: any) {
       Alert.alert('Erro ao concluir O.S.', err.message ?? String(err));
     } finally {

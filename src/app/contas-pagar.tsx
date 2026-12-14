@@ -34,6 +34,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SelectInput } from '@/components/ui/select-input';
 import { CurrencyInput, DateInput } from '@/components/ui/masked-inputs';
+import { NotificationService } from '@/services/notification.service';
 
 type FiltroStatus = 'ABERTO' | 'PAGO' | 'TODOS';
 const PAGE_SIZE = 60;
@@ -258,6 +259,7 @@ export default function ContasPagarScreen() {
 
       setModalContaAberto(false);
       carregarContas();
+      NotificationService.sincronizarAgendamentosLocais(db).catch(() => {});
     } catch (err: any) {
       Alert.alert('Erro ao salvar conta', err.message ?? String(err));
     } finally {
@@ -302,6 +304,7 @@ export default function ContasPagarScreen() {
       setModalPagarAberto(false);
       setContaPagarSelecionada(null);
       await carregarContas();
+      NotificationService.sincronizarAgendamentosLocais(db).catch(() => {});
 
       if (eraRecorrente) {
         Alert.alert(

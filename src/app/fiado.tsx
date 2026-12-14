@@ -32,6 +32,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SelectInput } from '@/components/ui/select-input';
 import { CurrencyInput } from '@/components/ui/masked-inputs';
+import { NotificationService } from '@/services/notification.service';
 
 type FiltroStatus = 'ABERTO' | 'PAGO' | 'TODOS';
 const PAGE_SIZE = 60;
@@ -203,6 +204,7 @@ export default function FiadoScreen() {
       setContaSelecionada(null);
       exibirFeedback(`Recebimento de ${valorRecebidoFormatado} (${nomeClienteBaixa}) anotado no Caixa.`);
       carregarDados();
+      NotificationService.sincronizarAgendamentosLocais(db).catch(() => {});
     } catch (err: any) {
       Alert.alert('Erro ao registrar baixa', err.message ?? String(err));
     } finally {

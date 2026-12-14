@@ -36,6 +36,8 @@ import {
   ScalePressable,
 } from '@/components/ui/animated-primitives';
 import { AppSettingsService } from '@/services/app-settings.service';
+import { NotificationService } from '@/services/notification.service';
+import { UpdateService } from '@/services/update.service';
 
 function obterSaudacao(): string {
   const h = new Date().getHours();
@@ -71,6 +73,7 @@ export default function DashboardScreen() {
   const [qtdPagarHoje, setQtdPagarHoje] = useState(0);
   const [fluxoSeteDias, setFluxoSeteDias] = useState<PontoFluxoDiario[]>([]);
   const [ultimosLancamentos, setUltimosLancamentos] = useState<LancamentoCaixa[]>([]);
+  const [qtdAlertasAtivos, setQtdAlertasAtivos] = useState(0);
 
   const carregarDados = useCallback(async () => {
     try {
@@ -92,6 +95,7 @@ export default function DashboardScreen() {
         fluxo7d,
         resumoReceber,
         resumoPagar,
+        alertasOperacionais,
       ] = await Promise.all([
         AppSettingsService.getAuthUser(),
         caixaRepo.obterResumoPeriodo(dataInicio, dataFim),
@@ -101,6 +105,7 @@ export default function DashboardScreen() {
         caixaRepo.obterFluxoUltimosDias(7),
         contaReceberRepo.obterResumoAberto(hoje),
         contaPagarRepo.obterResumoAberto(hoje),
+        NotificationService.coletarAlertasOperacionais(db),
       ]);
 
       setNomeOperador(perfil?.nomeFantasia || perfil?.nome || '');
@@ -114,6 +119,9 @@ export default function DashboardScreen() {
       setTotalFiadoAberto(resumoReceber.totalAbertoCentavos);
       setQtdReceberHoje(resumoReceber.qtdVencendoAteHoje);
       setQtdPagarHoje(resumoPagar.qtdVencendoAteHoje);
+      setQtdAlertasAtivos(alertasOperacionais.length);
+
+      UpdateService.verificarSilenciosamente24h().catch(() => {});
     } catch (err) {
       console.error('[Dashboard] Erro ao carregar dados:', err);
     } finally {
@@ -167,6 +175,40 @@ export default function DashboardScreen() {
         showBrandLogo
         subtitle={saudacaoSubtitulo}
         noBorder
+        rightElement={
+          <ScalePressable
+            activeScale={0.92}
+            onPress={() => router.push('/notificacoes')}
+            style={[
+              styles.bellBtn,
+              {
+                backgroundColor: colors.card,
+                borderColor: qtdAlertasAtivos > 0 ? colors.primaryBorder : colors.border,
+              },
+            ]}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={
+              qtdAlertasAtivos > 0
+                ? `Alertas e lembretes (${qtdAlertasAtivos} ativos)`
+                : 'Alertas e lembretes'
+            }
+          >
+            <AppIcon
+              name="notificacoes"
+              size={20}
+              color={qtdAlertasAtivos > 0 ? colors.primary : colors.textSecondary}
+              accent={colors.accent}
+            />
+            {qtdAlertasAtivos > 0 ? (
+              <View style={[styles.bellBadge, { backgroundColor: colors.accent }]}>
+                <Text style={styles.bellBadgeText}>
+                  {qtdAlertasAtivos > 9 ? '9+' : String(qtdAlertasAtivos)}
+                </Text>
+              </View>
+            ) : null}
+          </ScalePressable>
+        }
       />
 
       <ScrollView
@@ -910,5 +952,30 @@ const styles = StyleSheet.create({
   recentDivider: {
     height: StyleSheet.hairlineWidth,
     marginLeft: 62,
+  },
+  bellBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  bellBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bellBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
   },
 });
